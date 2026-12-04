@@ -47,7 +47,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 function screen() {
   hooks.index = 0;
-  return LoginScreen({ googleCallback: false, googleError: false });
+  return LoginScreen();
 }
 
 function control(node: ReactNode, type: string, text?: string): InteractiveProps | undefined {

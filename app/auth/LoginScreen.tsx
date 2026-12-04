@@ -1,28 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { authErrorMessage, verificationErrorMessage } from "../../lib/ui/auth-errors";
 import { authClient } from "./client";
 import "./auth.css";
 
-export function LoginScreen({ googleCallback, googleError }: { googleCallback: boolean; googleError: boolean }) {
+export function LoginScreen() {
   const [mode, setMode] = useState<"login" | "signup">("login");
-  const [busy, setBusy] = useState(googleCallback);
-  const [error, setError] = useState(googleError ? authErrorMessage("google") : "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const [verification, setVerification] = useState<{ email: string; password: string } | null>(null);
   const [notice, setNotice] = useState("");
-  const callbackStarted = useRef(false);
   const signup = mode === "signup";
-
-  useEffect(() => {
-    if (!googleCallback || callbackStarted.current) return;
-    callbackStarted.current = true;
-    // The SDK exchanges the one-time OAuth verifier for a session cookie.
-    void authClient.getSession().then(({ data, error }) => {
-      if (data?.user || error?.status === 403) window.location.replace("/");
-      else window.location.replace("/?error=google");
-    }).catch(() => window.location.replace("/?error=google"));
-  }, [googleCallback]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -97,23 +86,6 @@ export function LoginScreen({ googleCallback, googleError }: { googleCallback: b
     }
   }
 
-  async function google() {
-    setError("");
-    setBusy(true);
-    try {
-      const { error } = await authClient.signIn.social({
-        provider: "google",
-        callbackURL: window.location.origin,
-        errorCallbackURL: new URL("/?error=google", window.location.origin).href,
-      });
-      if (error) setError(authErrorMessage("google", error.code));
-    } catch {
-      setError(authErrorMessage("google"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <main className="pd pd-auth" lang="ko">
       <section className="pd-card pd-auth-card" aria-labelledby="auth-title" aria-busy={busy}>
@@ -139,7 +111,6 @@ export function LoginScreen({ googleCallback, googleError }: { googleCallback: b
             </label>
             <button type="submit" className="pd-auth-primary" disabled={busy}>{busy ? "처리 중…" : signup ? "가입" : "로그인"}</button>
           </form>
-          <button type="button" disabled={busy} onClick={google}>Google로 로그인</button>
           <button type="button" disabled={busy} onClick={() => { setMode(signup ? "login" : "signup"); setError(""); setNotice(""); }}>
             {signup ? "로그인" : "가입"}
           </button>

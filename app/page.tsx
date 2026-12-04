@@ -34,8 +34,6 @@ function tryRead<T>(f: () => T): T | null {
 export default async function Home({ searchParams }: { searchParams: Promise<{
   edit?: string;
   day?: string;
-  error?: string;
-  neon_auth_session_verifier?: string;
 }> }) {
   const owner = await requireOwner().catch((error: unknown) => {
     if (error instanceof AuthError || error instanceof ForbiddenError) return error;
@@ -52,7 +50,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{
     );
   }
   const q = await searchParams;
-  if (owner instanceof AuthError) return <LoginScreen googleCallback={Boolean(q.neon_auth_session_verifier)} googleError={q.error === "google"} />;
+  if (owner instanceof AuthError) return <LoginScreen />;
   const edit = q.edit === "1";
   const day = !edit && q.day === "1";
   let week: WeekData | null = null;

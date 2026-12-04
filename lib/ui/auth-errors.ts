@@ -1,4 +1,4 @@
-export function authErrorMessage(mode: "login" | "signup" | "google" | "logout", code?: string) {
+export function authErrorMessage(mode: "login" | "signup" | "logout", code?: string) {
   switch (mode) {
     case "login":
       return "이메일 또는 비밀번호를 확인해 주세요.";
@@ -12,8 +12,6 @@ export function authErrorMessage(mode: "login" | "signup" | "google" | "logout",
         default:
           return "가입하지 못했습니다. 다시 시도해 주세요.";
       }
-    case "google":
-      return "Google 로그인에 실패했습니다. 다시 시도해 주세요.";
     case "logout":
       return "로그아웃하지 못했습니다. 다시 시도해 주세요.";
   }
