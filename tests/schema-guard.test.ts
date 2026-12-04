@@ -44,6 +44,12 @@ describe("test schema guard", () => {
       .toThrow(/^TEST_NEON_BRANCH must be exactly "test"\.$/);
   });
 
+  it("refuses a production worktree even with a test marker", () => {
+    expect(() => selectSchemaDatabase({
+      ...env, NEON_BRANCH: "production", TEST_NEON_BRANCH: "test",
+    }, { test: true })).toThrow('NEON_BRANCH must be exactly "dev" to reset the test schema.');
+  });
+
   it.each([
     undefined,
     DEV_URL,

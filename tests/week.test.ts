@@ -1,9 +1,9 @@
+import { OWNER_A } from "./helpers/owners";
 import { describe, expect, it, vi } from "vitest";
 import { createCharacter, getCharacter, hideCharacter, setCharacterColor, setCharacterOrder } from "../db/characters";
 import type { SqlClient } from "../db/client";
 import { createEntry, deleteEntry, editEntry, listEntries } from "../db/entries";
 import { buildExport } from "../db/export";
-import { saveImprovement } from "../db/improvement";
 import { createEventPlan, ensureCurrentPlans, ensurePeriodPlan } from "../db/plans";
 import { loadRegistration } from "../db/register";
 import { completeTodo, deleteRun, uncompleteTodo } from "../db/runs";
@@ -21,25 +21,25 @@ describe("week data", () => {
 
   it("syncs todos without runs, freezes progressed todos, and retains them on registration deletion", async () => {
     const beforeWeek = new Date("2026-11-24T15:00:00Z");
-    const character = await createCharacter(sql, "Hero");
+    const character = await createCharacter(sql, OWNER_A, "Hero");
     const base = { ...weeklyEntry, character_id: character.id, tags: ["mission"] };
-    const open = await createEntry(sql, { ...base, title: "Open" }, beforeWeek);
-    const ready = await createEntry(sql, { ...base, title: "Partial", target_count: 2 }, now);
-    const past = await ensurePeriodPlan(sql, "weekly", beforeWeek);
-    const current = await ensurePeriodPlan(sql, "weekly", now);
-    await ensureCurrentPlans(sql, now);
-    const read = (planRootId: string) => listTodos(sql, { planRootId }, now);
+    const open = await createEntry(sql, OWNER_A, { ...base, title: "Open" }, beforeWeek);
+    const ready = await createEntry(sql, OWNER_A, { ...base, title: "Partial", target_count: 2 }, now);
+    const past = await ensurePeriodPlan(sql, OWNER_A, "weekly", beforeWeek);
+    const current = await ensurePeriodPlan(sql, OWNER_A, "weekly", now);
+    await ensureCurrentPlans(sql, OWNER_A, now);
+    const read = (planRootId: string) => listTodos(sql, OWNER_A, { planRootId }, now);
     const [openTodo, partialTodo] = await read(current.root_id);
     expect([openTodo.title, partialTodo.title]).toEqual(["Open", "Partial"]);
-    await completeTodo(sql, partialTodo.id, now, { units: 1 });
+    await completeTodo(sql, OWNER_A, partialTodo.id, now, { units: 1 });
 
-    const edited = await editEntry(sql, open.root_id, open.id, {
+    const edited = await editEntry(sql, OWNER_A, open.root_id, open.id, {
       ...base, title: "Renamed", memo: "new", clear_minutes: null, target_count: 4,
     }, now);
     if (!("id" in edited)) throw new Error("Expected an edit.");
-    await expect(editEntry(sql, open.root_id, open.id, { ...base, title: "Stale" }, now))
+    await expect(editEntry(sql, OWNER_A, open.root_id, open.id, { ...base, title: "Stale" }, now))
       .resolves.toEqual({ conflict: true });
-    await expect(editEntry(sql, ready.root_id, ready.id, {
+    await expect(editEntry(sql, OWNER_A, ready.root_id, ready.id, {
       ...base, title: "Future title", clear_minutes: 20, target_count: 1,
     }, now)).resolves.toHaveProperty("id");
     const synced = await read(current.root_id);
@@ -47,29 +47,29 @@ describe("week data", () => {
       { id: openTodo.id, title: "Renamed", note: "new", expected_minutes: null, target_count: 4, entry_version_id: edited.id },
       { id: partialTodo.id, title: "Partial", expected_minutes: 10, target_count: 2, entry_version_id: ready.id, done_n: 1 },
     ]);
-    await expect(deleteEntry(sql, open.root_id, now)).resolves.toBe(true);
-    await expect(deleteEntry(sql, ready.root_id, now)).resolves.toBe(true);
-    await ensureCurrentPlans(sql, now);
+    await expect(deleteEntry(sql, OWNER_A, open.root_id, now)).resolves.toBe(true);
+    await expect(deleteEntry(sql, OWNER_A, ready.root_id, now)).resolves.toBe(true);
+    await ensureCurrentPlans(sql, OWNER_A, now);
     expect(await read(current.root_id)).toEqual([synced[1]]);
     expect(await read(past.root_id)).toMatchObject([{ title: "Open", expected_minutes: 5 }]);
   }, 30_000);
 
   it("hides a character from live views and generation while retaining its data and releasing its name", async () => {
-    const character = await createCharacter(sql, "Hero");
-    const entry = await createEntry(sql, { ...weeklyEntry, character_id: character.id, title: "Boss" });
-    const { weekly } = await ensureCurrentPlans(sql, now);
-    const [todo] = await listTodos(sql, { planRootId: weekly.root_id }, now);
-    await completeTodo(sql, todo.id, now);
-    await expect(hideCharacter(sql, character.id)).resolves.toBe(true);
-    await expect(getCharacter(sql, character.id)).resolves.toBeNull();
-    await expect(listEntries(sql)).resolves.toEqual([]);
-    await expect(loadRegistration(sql)).resolves.toEqual({ characters: [] });
-    await expect(loadWeek(sql, now)).resolves.toMatchObject({
+    const character = await createCharacter(sql, OWNER_A, "Hero");
+    const entry = await createEntry(sql, OWNER_A, { ...weeklyEntry, character_id: character.id, title: "Boss" });
+    const { weekly } = await ensureCurrentPlans(sql, OWNER_A, now);
+    const [todo] = await listTodos(sql, OWNER_A, { planRootId: weekly.root_id }, now);
+    await completeTodo(sql, OWNER_A, todo.id, now);
+    await expect(hideCharacter(sql, OWNER_A, character.id)).resolves.toBe(true);
+    await expect(getCharacter(sql, OWNER_A, character.id)).resolves.toBeNull();
+    await expect(listEntries(sql, OWNER_A)).resolves.toEqual([]);
+    await expect(loadRegistration(sql, OWNER_A)).resolves.toEqual({ characters: [] });
+    await expect(loadWeek(sql, OWNER_A, now)).resolves.toMatchObject({
       weekly: { groups: [] }, summary: { weekly: { characters: [], totals: { items: 0 } } },
     });
-    const nextWeek = await ensurePeriodPlan(sql, "weekly", now, "next");
+    const nextWeek = await ensurePeriodPlan(sql, OWNER_A, "weekly", now, "next");
     await expect(sql`SELECT id FROM todo WHERE plan_id = ${nextWeek.root_id}`).resolves.toEqual([]);
-    const replacement = await createCharacter(sql, character.name);
+    const replacement = await createCharacter(sql, OWNER_A, character.name);
     expect(replacement.id).not.toBe(character.id);
     const snapshot = await buildExport(sql, now);
     expect(snapshot.tables.game_character).toMatchObject([
@@ -80,32 +80,32 @@ describe("week data", () => {
   }, 30_000);
 
   it("a boss todo carries the doping of the current registration, not of its snapshot", async () => {
-    const character = await createCharacter(sql, "D");
-    const entry = await createEntry(sql, { ...weeklyEntry, title: "하드 스우", character_id: character.id, tags: ["boss"], doping: "콜렉터" });
-    expect((await loadWeek(sql, now)).weekly.groups[0].bosses[0].doping).toBe("콜렉터");
-    await editEntry(sql, entry.root_id, entry.id, { ...entry, doping: "풀도핑" });
-    expect((await loadWeek(sql, now)).weekly.groups[0].bosses[0].doping).toBe("풀도핑");
+    const character = await createCharacter(sql, OWNER_A, "D");
+    const entry = await createEntry(sql, OWNER_A, { ...weeklyEntry, title: "하드 스우", character_id: character.id, tags: ["boss"], doping: "콜렉터" });
+    expect((await loadWeek(sql, OWNER_A, now)).weekly.groups[0].bosses[0].doping).toBe("콜렉터");
+    await editEntry(sql, OWNER_A, entry.root_id, entry.id, { ...entry, doping: "풀도핑" });
+    expect((await loadWeek(sql, OWNER_A, now)).weekly.groups[0].bosses[0].doping).toBe("풀도핑");
   }, 30_000);
 
   it("loads summary and tile rewards from the current schedule and catalog", async () => {
-    const character = await createCharacter(sql, "A");
-    const second = await createCharacter(sql, "계정");
-    await setCharacterColor(sql, character.id, "#c5cbea");
-    await createEntry(sql, {
+    const character = await createCharacter(sql, OWNER_A, "A");
+    const second = await createCharacter(sql, OWNER_A, "계정");
+    await setCharacterColor(sql, OWNER_A, character.id, "#c5cbea");
+    await createEntry(sql, OWNER_A, {
       ...weeklyEntry, title: "카오스 자쿰", character_id: character.id, party_size: 3, tags: ["boss"],
     });
-    await createEntry(sql, {
+    await createEntry(sql, OWNER_A, {
       ...weeklyEntry, title: "하드 검은 마법사", period_kind: "monthly", character_id: character.id,
       party_size: 6, tags: ["boss"],
     });
-    await createEntry(sql, {
+    await createEntry(sql, OWNER_A, {
       ...weeklyEntry, title: "드래곤 아일랜드", period_kind: "monthly", character_id: second.id, tags: ["mission"],
     });
-    const { weekly } = await ensureCurrentPlans(sql, now);
-    const [boss] = await listTodos(sql, { planRootId: weekly.root_id }, now);
-    await completeTodo(sql, boss.id, now);
+    const { weekly } = await ensureCurrentPlans(sql, OWNER_A, now);
+    const [boss] = await listTodos(sql, OWNER_A, { planRootId: weekly.root_id }, now);
+    await completeTodo(sql, OWNER_A, boss.id, now);
 
-    const data = await loadWeek(sql, now);
+    const data = await loadWeek(sql, OWNER_A, now);
     expect(data.weekly.groups[0].character).toEqual({ id: character.id, name: "A", color: "#c5cbea" });
     expect(data.weekly.groups[0].bosses[0]).toMatchObject({
       bossImageUrl: "/maple/boss-icons/1.png", meso: 4_040_000 / 3, cubes: { gold: 0, silver: 0, bronze: 0 }, doping: "base",
@@ -118,46 +118,49 @@ describe("week data", () => {
     expect(data.summary.monthly.characters.map(({ name }) => name)).toEqual(["A", "계정"]);
     expect(data.summary.weekly.characters[0].color).toBe("#c5cbea");
     expect(data.summary.monthly.characters.map(({ color }) => color)).toEqual(["#c5cbea", null]);
-    await expect(loadWeekSummary(sql, now)).resolves.toEqual(data.summary);
+    await expect(loadWeekSummary(sql, OWNER_A, now)).resolves.toEqual(data.summary);
   }, 30_000);
 
   it("groups both current periods and preserves registration ordering, metadata and Seoul run days", async () => {
-    const a = await createCharacter(sql, "A");
-    const b = await createCharacter(sql, "B");
-    const c = await createCharacter(sql, "C");
-    await setCharacterOrder(sql, a.id, 4);
-    const moved = await createEntry(sql, { ...weeklyEntry, title: "Moved", character_id: b.id, sort_order: 5 });
-    const deleted = await createEntry(sql, { ...weeklyEntry, title: "Deleted registration", character_id: b.id, sort_order: 0 });
-    await createEntry(sql, { ...weeklyEntry, title: "Later boss", character_id: b.id, sort_order: 4 });
-    await createEntry(sql, {
+    const a = await createCharacter(sql, OWNER_A, "A");
+    const b = await createCharacter(sql, OWNER_A, "B");
+    const c = await createCharacter(sql, OWNER_A, "C");
+    await setCharacterOrder(sql, OWNER_A, a.id, 4);
+    const moved = await createEntry(sql, OWNER_A, { ...weeklyEntry, title: "Moved", character_id: b.id, sort_order: 5 });
+    const deleted = await createEntry(sql, OWNER_A, { ...weeklyEntry, title: "Deleted registration", character_id: b.id, sort_order: 0 });
+    await createEntry(sql, OWNER_A, { ...weeklyEntry, title: "Later boss", character_id: b.id, sort_order: 4 });
+    await createEntry(sql, OWNER_A, {
       ...weeklyEntry, title: "Hunt", character_id: b.id, tags: ["mission"], target_count: 6, sort_order: 3,
     });
-    await createEntry(sql, { ...weeklyEntry, title: "Other character", character_id: a.id });
-    await createEntry(sql, { ...weeklyEntry, title: "Monthly boss", character_id: a.id, period_kind: "monthly" });
-    await createEntry(sql, { ...weeklyEntry, title: "Monthly mission", period_kind: "monthly", character_id: c.id, tags: ["mission"] });
-    const { weekly, monthly } = await ensureCurrentPlans(sql, before);
-    const hand = await createTodo(sql, weekly.root_id, {
+    await createEntry(sql, OWNER_A, { ...weeklyEntry, title: "Other character", character_id: a.id });
+    await createEntry(sql, OWNER_A, { ...weeklyEntry, title: "Monthly boss", character_id: a.id, period_kind: "monthly" });
+    await createEntry(sql, OWNER_A, { ...weeklyEntry, title: "Monthly mission", period_kind: "monthly", character_id: c.id, tags: ["mission"] });
+    const { weekly, monthly } = await ensureCurrentPlans(sql, OWNER_A, before);
+    const hand = await createTodo(sql, OWNER_A, weekly.root_id, {
       title: "Hand-made", note: "Todo note", expected_minutes: 4, character_id: a.id,
     });
-    const event = await createEventPlan(sql, {
+    const event = await createEventPlan(sql, OWNER_A, {
       title: "Event", success_criteria: "Done", priority: 1, expected_minutes: 0,
       starts_at: new Date("2026-11-01T15:00:00.000Z"), ends_at: before,
     });
-    await saveImprovement(sql, event.root_id, "Improve", before);
-    await expect(editEntry(sql, moved.root_id, moved.id, { ...moved, sort_order: -3, memo: "New memo", party_size: 3 }))
+    await sql`
+      INSERT INTO todo (owner_id, plan_id, source_plan_id, title, tags, due_at)
+      VALUES (${OWNER_A}, ${weekly.root_id}, ${event.root_id}, 'Improve', ARRAY['improvement'], ${weekly.ends_at})
+    `;
+    await expect(editEntry(sql, OWNER_A, moved.root_id, moved.id, { ...moved, sort_order: -3, memo: "New memo", party_size: 3 }))
       .resolves.toHaveProperty("id");
-    await deleteEntry(sql, deleted.root_id);
-    const hunt = (await listTodos(sql, { planRootId: weekly.root_id, q: "Hunt" }, now))[0];
-    await completeTodo(sql, hunt.id, before, { units: 3, actual_minutes: 5 });
-    await completeTodo(sql, hunt.id, now, { units: 2, actual_minutes: 6 });
-    await uncompleteTodo(sql, hunt.id, "2026-11-28");
-    await completeTodo(sql, hunt.id, next, { units: 1, actual_minutes: 7 });
-    await deleteRun(sql, hunt.id, "2026-11-29");
+    await deleteEntry(sql, OWNER_A, deleted.root_id);
+    const hunt = (await listTodos(sql, OWNER_A, { planRootId: weekly.root_id, q: "Hunt" }, now))[0];
+    await completeTodo(sql, OWNER_A, hunt.id, before, { units: 3, actual_minutes: 5 });
+    await completeTodo(sql, OWNER_A, hunt.id, now, { units: 2, actual_minutes: 6 });
+    await uncompleteTodo(sql, OWNER_A, hunt.id, "2026-11-28");
+    await completeTodo(sql, OWNER_A, hunt.id, next, { units: 1, actual_minutes: 7 });
+    await deleteRun(sql, OWNER_A, hunt.id, "2026-11-29");
 
-    const old = await loadWeek(sql, before);
+    const old = await loadWeek(sql, OWNER_A, before);
     expect(old.today).toBe("2026-11-27");
     expect(old.weekly.groups[0].missions[0]).toMatchObject({ today_units: 3, today_done: true, other_days_units: 0 });
-    const data = await loadWeek(sql, now);
+    const data = await loadWeek(sql, OWNER_A, now);
     expect(data.today).toBe("2026-11-28");
     expect(data.weekly.plan.root_id).toBe(weekly.root_id);
     expect(data.monthly.plan.root_id).toBe(monthly.root_id);
@@ -180,19 +183,19 @@ describe("week data", () => {
   }, 30_000);
 
   it("creates the new week's snapshot and backfills a later registration during parallel page loads", async () => {
-    const character = await createCharacter(sql, "A");
+    const character = await createCharacter(sql, OWNER_A, "A");
     const owned = { ...weeklyEntry, character_id: character.id };
-    const original = await createEntry(sql, { ...owned, title: "Original", target_count: 2 });
-    const previous = await loadWeek(sql, new Date("2026-11-24T15:00:00Z"));
+    const original = await createEntry(sql, OWNER_A, { ...owned, title: "Original", target_count: 2 });
+    const previous = await loadWeek(sql, OWNER_A, new Date("2026-11-24T15:00:00Z"));
     const newWeek = new Date(previous.weekly.plan.ends_at);
-    const loadInParallel = () => Promise.all(Array.from({ length: 3 }, () => loadWeek(sql, newWeek)));
+    const loadInParallel = () => Promise.all(Array.from({ length: 3 }, () => loadWeek(sql, OWNER_A, newWeek)));
     const [fresh, ...otherLoads] = await loadInParallel();
     expect(otherLoads).toEqual([fresh, fresh]);
     expect(fresh.weekly.plan).toMatchObject({ starts_at: newWeek.toISOString(), expected_minutes: 10 });
     expect(fresh.weekly.plan.root_id).not.toBe(previous.weekly.plan.root_id);
     expect(fresh.monthly.plan).toEqual(previous.monthly.plan);
 
-    const later = await createEntry(sql, { ...owned, title: "Later" });
+    const later = await createEntry(sql, OWNER_A, { ...owned, title: "Later" });
     const [backfilled, ...otherBackfills] = await loadInParallel();
     expect(otherBackfills).toEqual([backfilled, backfilled]);
     expect(backfilled.weekly.plan).toEqual(fresh.weekly.plan);
@@ -208,11 +211,11 @@ describe("week data", () => {
   }, 30_000);
 
   it("loads an up-to-date page in two read-only requests regardless of todo count", async () => {
-    const character = await createCharacter(sql, "A");
-    await createEntry(sql, { ...weeklyEntry, character_id: character.id, title: "Deleted todo" });
-    const { weekly } = await ensureCurrentPlans(sql, now);
-    const [generated] = await listTodos(sql, { planRootId: weekly.root_id }, now);
-    await deleteTodo(sql, generated.id);
+    const character = await createCharacter(sql, OWNER_A, "A");
+    await createEntry(sql, OWNER_A, { ...weeklyEntry, character_id: character.id, title: "Deleted todo" });
+    const { weekly } = await ensureCurrentPlans(sql, OWNER_A, now);
+    const [generated] = await listTodos(sql, OWNER_A, { planRootId: weekly.root_id }, now);
+    await deleteTodo(sql, OWNER_A, generated.id);
     const readOnly = { isolationLevel: "ReadCommitted", readOnly: true } as const;
     const tagged = vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
       const [rows] = await sql.transaction((tx) => [tx(strings, ...values)], readOnly);
@@ -232,19 +235,19 @@ describe("week data", () => {
       query,
       transaction,
     });
-    const first = await loadWeek(counted, now);
+    const first = await loadWeek(counted, OWNER_A, now);
     expect(first.totals.total_todos).toBe(0);
     const counts = () => [tagged.mock.calls.length, query.mock.calls.length, transaction.mock.calls.length, batchStatements];
     expect(counts()).toEqual([1, 0, 1, 2]);
     await sql`
-      INSERT INTO todo (plan_id, title, due_at, character_id)
-      SELECT ${weekly.root_id}, 'Todo ' || n, ${now}, ${character.id} FROM generate_series(1, 30) n
+      INSERT INTO todo (owner_id, plan_id, title, due_at, character_id)
+      SELECT ${OWNER_A}, ${weekly.root_id}, 'Todo ' || n, ${now}, ${character.id} FROM generate_series(1, 30) n
     `;
     tagged.mockClear();
     query.mockClear();
     transaction.mockClear();
     batchStatements = 0;
-    const expanded = await loadWeek(counted, now);
+    const expanded = await loadWeek(counted, OWNER_A, now);
     expect(expanded.totals.total_todos).toBe(30);
     expect(counts()).toEqual([1, 0, 1, 2]);
   }, 30_000);

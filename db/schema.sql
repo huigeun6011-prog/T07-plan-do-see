@@ -17,7 +17,10 @@ ALTER TABLE game_character ADD CONSTRAINT game_character_color_check CHECK (colo
 ALTER TABLE game_character ADD COLUMN IF NOT EXISTS use_yn char(1) NOT NULL DEFAULT 'Y'
   CONSTRAINT game_character_use_yn_check CHECK (use_yn IN ('Y','N'));
 ALTER TABLE game_character DROP CONSTRAINT IF EXISTS game_character_name_key;
-CREATE UNIQUE INDEX IF NOT EXISTS game_character_one_active_name ON game_character (name) WHERE use_yn = 'Y';
+ALTER TABLE game_character ADD COLUMN IF NOT EXISTS owner_id text;
+CREATE INDEX IF NOT EXISTS game_character_owner_idx ON game_character (owner_id);
+DROP INDEX IF EXISTS game_character_one_active_name;
+CREATE UNIQUE INDEX IF NOT EXISTS game_character_one_active_name ON game_character (owner_id, name) WHERE use_yn = 'Y';
 
 -- Recurring registrations. Versioned: root_id = id of the first version.
 CREATE TABLE IF NOT EXISTS entry (
@@ -39,7 +42,10 @@ CREATE TABLE IF NOT EXISTS entry (
 );
 ALTER TABLE entry ALTER COLUMN clear_minutes DROP NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS entry_one_current  ON entry (root_id) WHERE use_yn = 'Y';
-CREATE UNIQUE INDEX IF NOT EXISTS entry_one_per_title ON entry (COALESCE(character_id, 0), title) WHERE use_yn = 'Y';
+ALTER TABLE entry ADD COLUMN IF NOT EXISTS owner_id text;
+CREATE INDEX IF NOT EXISTS entry_owner_idx ON entry (owner_id);
+DROP INDEX IF EXISTS entry_one_per_title;
+CREATE UNIQUE INDEX IF NOT EXISTS entry_one_per_title ON entry (owner_id, COALESCE(character_id, 0), title) WHERE use_yn = 'Y';
 
 -- Plans: weekly, monthly, event or daily. A daily replan adds a version under the same root.
 CREATE TABLE IF NOT EXISTS plan (
@@ -67,7 +73,10 @@ ALTER TABLE plan ADD CONSTRAINT plan_daily_fields
   CHECK (period_kind <> 'daily' OR (budget_minutes IS NOT NULL AND pick_source IS NOT NULL));
 
 CREATE UNIQUE INDEX IF NOT EXISTS plan_one_current ON plan (root_id) WHERE use_yn = 'Y';
-CREATE UNIQUE INDEX IF NOT EXISTS plan_one_per_period ON plan (period_kind, starts_at)
+ALTER TABLE plan ADD COLUMN IF NOT EXISTS owner_id text;
+CREATE INDEX IF NOT EXISTS plan_owner_idx ON plan (owner_id);
+DROP INDEX IF EXISTS plan_one_per_period;
+CREATE UNIQUE INDEX IF NOT EXISTS plan_one_per_period ON plan (owner_id, period_kind, starts_at)
   WHERE use_yn = 'Y' AND period_kind <> 'event';
 
 -- Todos: edited in place; delete = use_yn 'N'. plan_id / entry_id always hold the ROOT id.
@@ -93,28 +102,8 @@ ALTER TABLE todo
   ALTER COLUMN expected_minutes DROP NOT NULL,
   ADD COLUMN IF NOT EXISTS entry_version_id bigint REFERENCES entry(id);
 
--- Move legacy ownerless registrations and their generated todos to a character.
-WITH created_owner AS (
-  INSERT INTO game_character (name, sort_order)
-  SELECT '계정', LEAST(COALESCE(
-    (SELECT max(sort_order)::bigint + 1 FROM game_character WHERE use_yn = 'Y'), 0
-  ), 2147483647)::int
-  WHERE EXISTS (SELECT 1 FROM entry WHERE character_id IS NULL)
-    AND NOT EXISTS (SELECT 1 FROM game_character WHERE name = '계정' AND use_yn = 'Y')
-  ON CONFLICT (name) WHERE use_yn = 'Y' DO NOTHING
-  RETURNING id
-), owner AS (
-  SELECT id FROM created_owner
-  UNION ALL
-  SELECT id FROM game_character WHERE name = '계정' AND use_yn = 'Y'
-), moved AS (
-  UPDATE entry e SET character_id = owner.id FROM owner
-  WHERE e.character_id IS NULL
-  RETURNING e.root_id, owner.id AS owner_id
-)
-UPDATE todo t SET character_id = moved.owner_id FROM moved
-WHERE t.entry_id = moved.root_id AND t.character_id IS NULL;
-
+ALTER TABLE todo ADD COLUMN IF NOT EXISTS owner_id text;
+CREATE INDEX IF NOT EXISTS todo_owner_idx ON todo (owner_id);
 CREATE UNIQUE INDEX IF NOT EXISTS todo_one_improvement ON todo (source_plan_id)
   WHERE source_plan_id IS NOT NULL AND use_yn = 'Y';
 CREATE INDEX IF NOT EXISTS todo_plan_idx ON todo (plan_id);
@@ -138,6 +127,8 @@ CREATE TABLE IF NOT EXISTS plan_pick (
   UNIQUE (plan_id, todo_id),
   UNIQUE (plan_id, position)
 );
+ALTER TABLE plan_pick ADD COLUMN IF NOT EXISTS owner_id text;
+CREATE INDEX IF NOT EXISTS plan_pick_owner_idx ON plan_pick (owner_id);
 CREATE INDEX IF NOT EXISTS plan_pick_todo_idx ON plan_pick (todo_id);
 -- Legacy picks already point at version one, whose id equals the root id.
 ALTER TABLE plan_pick
@@ -159,6 +150,8 @@ CREATE TABLE IF NOT EXISTS run_record (
   created_at     timestamptz NOT NULL DEFAULT now(),
   CHECK (started_at IS NULL OR ended_at IS NULL OR ended_at >= started_at)
 );
+ALTER TABLE run_record ADD COLUMN IF NOT EXISTS owner_id text;
+CREATE INDEX IF NOT EXISTS run_record_owner_idx ON run_record (owner_id);
 CREATE UNIQUE INDEX IF NOT EXISTS run_one_per_day ON run_record (todo_id, run_date) WHERE use_yn = 'Y';
 
 ALTER TABLE run_record ADD COLUMN IF NOT EXISTS miss_reason text
@@ -198,6 +191,23 @@ CREATE OR REPLACE TRIGGER run_record_weekly_miss_reason
   BEFORE INSERT OR UPDATE OF actual_minutes, units, done, use_yn, run_date, todo_id, miss_reason ON run_record
   FOR EACH ROW EXECUTE FUNCTION set_weekly_run_miss_reason();
 
+-- Leave unclaimed rows intact. A later apply can enforce ownership after claiming.
+DO $$
+DECLARE
+  owned_table text;
+  has_unclaimed boolean;
+BEGIN
+  FOREACH owned_table IN ARRAY ARRAY['game_character', 'entry', 'plan', 'todo', 'plan_pick', 'run_record']
+  LOOP
+    EXECUTE format('SELECT EXISTS (SELECT 1 FROM %I WHERE owner_id IS NULL)', owned_table)
+      INTO has_unclaimed;
+    IF NOT has_unclaimed THEN
+      EXECUTE format('ALTER TABLE %I ALTER COLUMN owner_id SET NOT NULL', owned_table);
+    END IF;
+  END LOOP;
+END;
+$$;
+
 -- Single definition of "done / actual / blocked" for every read.
 CREATE OR REPLACE VIEW todo_state AS
 SELECT t.id, t.plan_id, t.entry_id, t.source_plan_id, t.title, t.note, t.character_id,
@@ -206,13 +216,13 @@ SELECT t.id, t.plan_id, t.entry_id, t.source_plan_id, t.title, t.note, t.charact
        COALESCE(r.actual, 0)      AS actual_minutes,
        (t.miss_reason IS NOT NULL OR COALESCE(r.blocked, false)) AS blocked,
        COALESCE(r.done_n, 0) >= t.target_count AS is_done,
-       t.entry_version_id
+       t.entry_version_id, t.owner_id
 FROM todo t
 LEFT JOIN (
-  SELECT todo_id,
+  SELECT todo_id, owner_id,
          COALESCE(sum(units) FILTER (WHERE done), 0)::int AS done_n,
          COALESCE(sum(actual_minutes) FILTER (WHERE done), 0)::int AS actual,
          bool_or(miss_reason IS NOT NULL) AS blocked
-  FROM run_record WHERE use_yn = 'Y' GROUP BY todo_id
-) r ON r.todo_id = t.id
+  FROM run_record WHERE use_yn = 'Y' GROUP BY todo_id, owner_id
+) r ON r.todo_id = t.id AND r.owner_id IS NOT DISTINCT FROM t.owner_id
 WHERE t.use_yn = 'Y';

@@ -267,7 +267,7 @@ async function writeDayPlan(
         WHERE ${expectedVersion}::bigint IS NOT NULL OR NOT EXISTS (
           SELECT 1 FROM plan WHERE period_kind = 'daily' AND starts_at = ${startsAt} AND use_yn = 'Y'
         )
-        ON CONFLICT (period_kind, starts_at) WHERE use_yn = 'Y' AND period_kind <> 'event' DO NOTHING
+        ON CONFLICT (owner_id, period_kind, starts_at) WHERE use_yn = 'Y' AND period_kind <> 'event' DO NOTHING
         RETURNING *
       ), new_picks AS (
         INSERT INTO plan_pick (plan_id, todo_id, position, block_no, block_level, planned_units,

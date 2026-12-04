@@ -1,4 +1,6 @@
+import { OWNER_A } from "./helpers/owners";
 import { describe, expect, it } from "vitest";
+import { applySchema, connectSchemaDatabase } from "../scripts/schema.mjs";
 import { useTestDatabase } from "./helpers/db";
 
 const START = "2026-11-25T15:00:00.000Z";
@@ -8,11 +10,27 @@ const RUN_DATE = "2026-11-26";
 describe("core schema on the test branch", () => {
   const sql = useTestDatabase();
 
+  it("keeps pre-claim NULL owners across two applies and enforces ownership after a claim", async () => {
+    const schemaSql = connectSchemaDatabase({ test: true });
+    await sql`ALTER TABLE game_character ALTER COLUMN owner_id DROP NOT NULL`;
+    const [legacy] = await sql`INSERT INTO game_character (name) VALUES ('Legacy') RETURNING id`;
+    try {
+      await applySchema(schemaSql);
+      await applySchema(schemaSql);
+      await expect(sql`SELECT owner_id FROM game_character WHERE id = ${legacy.id}`)
+        .resolves.toEqual([{ owner_id: null }]);
+    } finally {
+      await sql`UPDATE game_character SET owner_id = ${OWNER_A} WHERE id = ${legacy.id}`;
+      await applySchema(schemaSql);
+    }
+    await expect(sql`INSERT INTO game_character (name) VALUES ('Unclaimed')`).rejects.toMatchObject({ code: "23502" });
+  }, 30_000);
+
   async function insertEntry(clearMinutes = 5, tags: string[] = []) {
     const [entry] = await sql`
       WITH n AS (SELECT nextval(pg_get_serial_sequence('entry', 'id')) AS id)
-      INSERT INTO entry (id, root_id, title, period_kind, clear_minutes, tags)
-      SELECT n.id, n.id, ${"Registration"}, 'weekly', ${clearMinutes}, ${tags}::text[]
+      INSERT INTO entry (owner_id, id, root_id, title, period_kind, clear_minutes, tags)
+      SELECT ${OWNER_A}, n.id, n.id, ${"Registration"}, 'weekly', ${clearMinutes}, ${tags}::text[]
       FROM n
       RETURNING id, root_id, tags
     `;
@@ -22,8 +40,8 @@ describe("core schema on the test branch", () => {
   async function insertPlan(kind: "weekly" | "event" = "event") {
     const [plan] = await sql`
       WITH n AS (SELECT nextval(pg_get_serial_sequence('plan', 'id')) AS id)
-      INSERT INTO plan (id, root_id, period_kind, starts_at, ends_at, success_criteria)
-      SELECT n.id, n.id, ${kind}, ${START}::timestamptz, ${END}::timestamptz, ${"Finish"}
+      INSERT INTO plan (owner_id, id, root_id, period_kind, starts_at, ends_at, success_criteria)
+      SELECT ${OWNER_A}, n.id, n.id, ${kind}, ${START}::timestamptz, ${END}::timestamptz, ${"Finish"}
       FROM n
       RETURNING id, root_id, starts_at
     `;
@@ -33,8 +51,8 @@ describe("core schema on the test branch", () => {
   async function insertTodo() {
     const plan = await insertPlan();
     const [todo] = await sql`
-      INSERT INTO todo (plan_id, title, due_at, target_count, miss_reason)
-      VALUES (${plan.id}, ${"Hunt"}, ${END}, ${3}, ${"Missed a day"})
+      INSERT INTO todo (owner_id, plan_id, title, due_at, target_count, miss_reason)
+      VALUES (${OWNER_A}, ${plan.id}, ${"Hunt"}, ${END}, ${3}, ${"Missed a day"})
       RETURNING id
     `;
     return todo;
@@ -56,16 +74,16 @@ describe("core schema on the test branch", () => {
   it("rejects two current versions of the same registration", async () => {
     const { id } = await insertEntry();
     await expect(sql`
-      INSERT INTO entry (root_id, title, period_kind, clear_minutes)
-      VALUES (${id}, ${"Edited registration"}, 'weekly', ${10})
+      INSERT INTO entry (owner_id, root_id, title, period_kind, clear_minutes)
+      VALUES (${OWNER_A}, ${id}, ${"Edited registration"}, 'weekly', ${10})
     `).rejects.toMatchObject({ code: "23505", constraint: "entry_one_current" });
   });
 
   it("rejects two current versions of the same plan", async () => {
     const { id } = await insertPlan();
     await expect(sql`
-      INSERT INTO plan (root_id, period_kind, starts_at, ends_at, success_criteria)
-      VALUES (${id}, 'event', ${START}, ${END}, ${"Edited criteria"})
+      INSERT INTO plan (owner_id, root_id, period_kind, starts_at, ends_at, success_criteria)
+      VALUES (${OWNER_A}, ${id}, 'event', ${START}, ${END}, ${"Edited criteria"})
     `).rejects.toMatchObject({ code: "23505", constraint: "plan_one_current" });
   });
 
@@ -85,10 +103,10 @@ describe("core schema on the test branch", () => {
     await insertPlan("weekly");
     await expect(sql`
       WITH n AS (SELECT nextval(pg_get_serial_sequence('plan', 'id')) AS id)
-      INSERT INTO plan (id, root_id, period_kind, starts_at, ends_at, success_criteria)
-      SELECT n.id, n.id, 'weekly', ${START}::timestamptz, ${END}::timestamptz, ${"Finish"}
+      INSERT INTO plan (owner_id, id, root_id, period_kind, starts_at, ends_at, success_criteria)
+      SELECT ${OWNER_A}, n.id, n.id, 'weekly', ${START}::timestamptz, ${END}::timestamptz, ${"Finish"}
       FROM n
-      ON CONFLICT (period_kind, starts_at) WHERE use_yn = 'Y' AND period_kind <> 'event'
+      ON CONFLICT (owner_id, period_kind, starts_at) WHERE use_yn = 'Y' AND period_kind <> 'event'
       DO NOTHING
       RETURNING id
     `).resolves.toEqual([]);
@@ -97,8 +115,8 @@ describe("core schema on the test branch", () => {
   it("blocks a second current run for the day and permits one after soft deletion", async () => {
     const todo = await insertTodo();
     const insert = () => sql`
-      INSERT INTO run_record (todo_id, run_date)
-      VALUES (${todo.id}, ${RUN_DATE})
+      INSERT INTO run_record (owner_id, todo_id, run_date)
+      VALUES (${OWNER_A}, ${todo.id}, ${RUN_DATE})
       RETURNING id
     `;
     const [first] = await insert();
@@ -111,13 +129,13 @@ describe("core schema on the test branch", () => {
   it("sets units on conflict, keeps minutes and derives todo state from current runs", async () => {
     const todo = await insertTodo();
     const [original] = await sql`
-      INSERT INTO run_record (todo_id, run_date, units, actual_minutes, done)
-      VALUES (${todo.id}, ${RUN_DATE}, ${2}, ${15}, false)
+      INSERT INTO run_record (owner_id, todo_id, run_date, units, actual_minutes, done)
+      VALUES (${OWNER_A}, ${todo.id}, ${RUN_DATE}, ${2}, ${15}, false)
       RETURNING id
     `;
     await sql`
-      INSERT INTO run_record (todo_id, run_date, units, actual_minutes, use_yn)
-      VALUES (${todo.id}, ${RUN_DATE}, ${8}, ${90}, 'N')
+      INSERT INTO run_record (owner_id, todo_id, run_date, units, actual_minutes, use_yn)
+      VALUES (${OWNER_A}, ${todo.id}, ${RUN_DATE}, ${8}, ${90}, 'N')
     `;
     const readState = () => sql`
       SELECT done_n, actual_minutes, blocked, is_done FROM todo_state WHERE id = ${todo.id}
@@ -126,8 +144,8 @@ describe("core schema on the test branch", () => {
       { done_n: 0, actual_minutes: 0, blocked: true, is_done: false },
     ]);
     const complete = () => sql`
-      INSERT INTO run_record (todo_id, run_date, units)
-      VALUES (${todo.id}, ${RUN_DATE}, ${3})
+      INSERT INTO run_record (owner_id, todo_id, run_date, units)
+      VALUES (${OWNER_A}, ${todo.id}, ${RUN_DATE}, ${3})
       ON CONFLICT (todo_id, run_date) WHERE use_yn = 'Y'
       DO UPDATE SET done = true, units = EXCLUDED.units
       RETURNING id, units, actual_minutes, done
@@ -150,8 +168,8 @@ describe("core schema on the test branch", () => {
     const todo = await insertTodo();
     const instant = new Date(START);
     const [run] = await sql`
-      INSERT INTO run_record (todo_id, run_date, started_at)
-      VALUES (${todo.id}, ${RUN_DATE}, ${instant})
+      INSERT INTO run_record (owner_id, todo_id, run_date, started_at)
+      VALUES (${OWNER_A}, ${todo.id}, ${RUN_DATE}, ${instant})
       RETURNING started_at, run_date, run_date::text AS run_date_text
     `;
     expect(run.started_at).toBeInstanceOf(Date);

@@ -1,3 +1,4 @@
+import type { OwnerId } from "./owner";
 import { minutesFromTimes } from "../lib/run-minutes";
 import type { NeonQueryFunctionInTransaction } from "@neondatabase/serverless";
 import { type SqlClient, violatesConstraint } from "./client";
@@ -36,12 +37,12 @@ const RUN_MODE_SQL = `
   END
 `;
 
-function lockTodoRunTarget(tx: NeonQueryFunctionInTransaction<false, false>, id: string) {
+function lockTodoRunTarget(tx: NeonQueryFunctionInTransaction<false, false>, owner: OwnerId, id: string) {
   return tx`
     SELECT set_config('pds.run_target_count', COALESCE((
-      SELECT target_count::text FROM todo WHERE id = ${id} AND use_yn = 'Y'
+      SELECT target_count::text FROM todo WHERE owner_id = ${owner} AND id = ${id} AND use_yn = 'Y'
         AND (character_id IS NULL OR EXISTS (
-          SELECT 1 FROM game_character c WHERE c.id = todo.character_id AND c.use_yn = 'Y'
+          SELECT 1 FROM game_character c WHERE c.id = todo.character_id AND c.owner_id = ${owner} AND c.use_yn = 'Y'
         ))
       FOR UPDATE
     ), ''), true) AS target_count
@@ -64,7 +65,7 @@ function serializeRun(row: RunRow): Run {
 }
 
 export async function completeTodo(
-  sql: SqlClient, todoId: string, now: Date, input?: CompleteTodoInput, mode?: TodoRunMode,
+  sql: SqlClient, owner: OwnerId, todoId: string, now: Date, input?: CompleteTodoInput, mode?: TodoRunMode,
 ): Promise<CompletionResult> {
   const id = validateId(todoId, "todo_id");
   const runDate = todaySeoul(validateDate(now, "now"));
@@ -72,22 +73,24 @@ export async function completeTodo(
   try {
     // A separate lock statement gives the upsert a fresh snapshot after a concurrent completion.
     const [[target], [run], [todo]] = await sql.transaction((tx) => [
-      lockTodoRunTarget(tx, id),
+      lockTodoRunTarget(tx, owner, id),
       tx`
-        INSERT INTO run_record (todo_id, run_date, units, actual_minutes, started_at, ended_at)
-        SELECT ${id}, ${runDate}, COALESCE(${details.units}::int, 1),
+        INSERT INTO run_record (owner_id, todo_id, run_date, units, actual_minutes, started_at, ended_at)
+        SELECT t.owner_id, t.id, ${runDate}, COALESCE(${details.units}::int, 1),
           ${details.actual_minutes}, ${details.started_at}, ${details.ended_at}
-        WHERE current_setting('pds.run_target_count', true) <> ''
+        FROM todo t
+        WHERE t.owner_id = ${owner} AND t.id = ${id}
+          AND current_setting('pds.run_target_count', true) <> ''
           AND (${mode ?? null}::text IS NULL OR ${tx.unsafe(RUN_MODE_SQL)} = ${mode ?? null})
           AND (${mode ?? null}::text IS DISTINCT FROM 'cumulative' OR COALESCE(${details.units}::int, 1) <= (
             SELECT NULLIF(current_setting('pds.run_target_count', true), '')::int - COALESCE(sum(units), 0)
             FROM run_record
-            WHERE todo_id = ${id} AND run_date < ${runDate} AND use_yn = 'Y' AND done
+            WHERE owner_id = ${owner} AND todo_id = ${id} AND run_date < ${runDate} AND use_yn = 'Y' AND done
           ))
           AND (current_setting('pds.run_target_count', true) <> '1' OR (
             COALESCE(${details.units}::int, 1) = 1 AND NOT EXISTS (
               SELECT 1 FROM run_record
-              WHERE todo_id = ${id} AND run_date <> ${runDate} AND use_yn = 'Y' AND done
+              WHERE owner_id = ${owner} AND todo_id = ${id} AND run_date <> ${runDate} AND use_yn = 'Y' AND done
             )
           ))
         ON CONFLICT (todo_id, run_date) WHERE use_yn = 'Y'
@@ -95,9 +98,10 @@ export async function completeTodo(
           actual_minutes = COALESCE(EXCLUDED.actual_minutes, run_record.actual_minutes),
           started_at = COALESCE(EXCLUDED.started_at, run_record.started_at),
           ended_at = COALESCE(EXCLUDED.ended_at, run_record.ended_at)
+        WHERE run_record.owner_id = ${owner}
         RETURNING id, todo_id, run_date::text, units, actual_minutes, started_at, ended_at, miss_reason, done, use_yn, created_at
       `,
-      tx`SELECT * FROM todo_state WHERE id = ${id}`,
+      tx`SELECT * FROM todo_state WHERE owner_id = ${owner} AND id = ${id}`,
     ], { isolationLevel: "ReadCommitted" });
     checkRunMode(target.target_count, mode);
     if (target.target_count === "1" && details.units !== null && details.units !== 1) {
@@ -116,20 +120,20 @@ export async function completeTodo(
   }
 }
 
-async function uncompleteWithMode(sql: SqlClient, id: string, day: string, mode: TodoRunMode): Promise<boolean> {
+async function uncompleteWithMode(sql: SqlClient, owner: OwnerId, id: string, day: string, mode: TodoRunMode): Promise<boolean> {
   const [[target], [result]] = await sql.transaction((tx) => [
-    lockTodoRunTarget(tx, id),
+    lockTodoRunTarget(tx, owner, id),
     tx`
       WITH updated AS (
         UPDATE run_record SET done = false
-        WHERE todo_id = ${id} AND use_yn = 'Y' AND done AND run_date = ${day}
+        WHERE owner_id = ${owner} AND todo_id = ${id} AND use_yn = 'Y' AND done AND run_date = ${day}
           AND ${tx.unsafe(RUN_MODE_SQL)} = ${mode}
         RETURNING id
       )
       SELECT EXISTS (SELECT 1 FROM updated) AS changed,
         (${mode} = 'plain' AND EXISTS (
           SELECT 1 FROM run_record
-          WHERE todo_id = ${id} AND run_date < ${day} AND use_yn = 'Y' AND done
+          WHERE owner_id = ${owner} AND todo_id = ${id} AND run_date < ${day} AND use_yn = 'Y' AND done
         )) AS locked
     `,
   ], { isolationLevel: "ReadCommitted" });
@@ -138,20 +142,21 @@ async function uncompleteWithMode(sql: SqlClient, id: string, day: string, mode:
   return result.changed === true;
 }
 
-export async function uncompleteTodo(sql: SqlClient, todoId: string, runDate: string, mode?: TodoRunMode): Promise<boolean> {
+export async function uncompleteTodo(sql: SqlClient, owner: OwnerId, todoId: string, runDate: string, mode?: TodoRunMode): Promise<boolean> {
   const id = validateId(todoId, "todo_id");
   const day = validateRunDate(runDate);
-  if (mode !== undefined) return uncompleteWithMode(sql, id, day, mode);
+  if (mode !== undefined) return uncompleteWithMode(sql, owner, id, day, mode);
   const rows = await sql`
     UPDATE run_record SET done = false
-    WHERE todo_id = ${id} AND run_date = ${day} AND use_yn = 'Y' AND done
+    WHERE owner_id = ${owner} AND todo_id = ${id} AND run_date = ${day} AND use_yn = 'Y' AND done
+      AND EXISTS (SELECT 1 FROM todo t WHERE t.id = run_record.todo_id AND t.owner_id = ${owner})
     RETURNING id
   `;
   return rows.length > 0;
 }
 
 export async function setRunMinutes(
-  sql: SqlClient, todoId: string, runDate: string, minutes: number | null, now?: Date,
+  sql: SqlClient, owner: OwnerId, todoId: string, runDate: string, minutes: number | null, now?: Date,
 ): Promise<Run | null> {
   const id = validateId(todoId, "todo_id");
   const day = validateRunDate(runDate);
@@ -159,11 +164,12 @@ export async function setRunMinutes(
   if (now && day < todaySeoul(now)) throw new ValidationError("run_date", LOCKED_RUN_MESSAGE);
   const [row] = await sql`
     UPDATE run_record SET actual_minutes = ${actualMinutes}
-    WHERE todo_id = ${id} AND run_date = ${day} AND use_yn = 'Y'
-      AND (${now === undefined} OR EXISTS (
-        SELECT 1 FROM todo t LEFT JOIN game_character c ON c.id = t.character_id
-        WHERE t.id = run_record.todo_id AND t.use_yn = 'Y' AND (t.character_id IS NULL OR c.use_yn = 'Y')
-      ))
+    WHERE owner_id = ${owner} AND todo_id = ${id} AND run_date = ${day} AND use_yn = 'Y'
+      AND EXISTS (
+        SELECT 1 FROM todo t LEFT JOIN game_character c ON c.id = t.character_id AND c.owner_id = ${owner}
+        WHERE t.id = run_record.todo_id AND t.owner_id = ${owner}
+          AND (${now === undefined} OR (t.use_yn = 'Y' AND (t.character_id IS NULL OR c.use_yn = 'Y')))
+      )
     RETURNING id, todo_id, run_date::text, units, actual_minutes, started_at, ended_at, miss_reason, done, use_yn, created_at
   ` as RunRow[];
   return row ? serializeRun(row) : null;
@@ -185,8 +191,10 @@ function parseRunTimestamp(value: string | null, field: "started_at" | "ended_at
 }
 
 export async function setRunTimes(
-  sql: SqlClient, todoId: string, day: string, startedAt: string | null, endedAt: string | null, now: Date,
+  sql: SqlClient, owner: OwnerId, todoId: string, day: string, startedAt: string | null, endedAt: string | null, now: Date,
 ): Promise<boolean> {
+  const id = validateId(todoId, "todo_id");
+  const date = validateRunDate(day);
   const started = parseRunTimestamp(startedAt, "started_at");
   const ended = parseRunTimestamp(endedAt, "ended_at");
   const start = started?.getTime();
@@ -205,14 +213,14 @@ export async function setRunTimes(
   const [result] = await sql`
     WITH target AS (
       SELECT r.id FROM run_record r
-      JOIN todo t ON t.id = r.todo_id AND t.use_yn = 'Y'
-      LEFT JOIN game_character c ON c.id = t.character_id
-      WHERE r.todo_id = ${todoId} AND r.run_date = ${day} AND r.use_yn = 'Y'
+      JOIN todo t ON t.id = r.todo_id AND t.owner_id = ${owner} AND t.use_yn = 'Y'
+      LEFT JOIN game_character c ON c.id = t.character_id AND c.owner_id = ${owner}
+      WHERE r.owner_id = ${owner} AND r.todo_id = ${id} AND r.run_date = ${date} AND r.use_yn = 'Y'
         AND (t.character_id IS NULL OR c.use_yn = 'Y')
     ), updated AS (
       UPDATE run_record SET started_at = ${started}, ended_at = ${ended},
         actual_minutes = COALESCE(actual_minutes, ${minutes}::int)
-      WHERE id = (SELECT id FROM target) AND use_yn = 'Y'
+      WHERE owner_id = ${owner} AND id = (SELECT id FROM target) AND use_yn = 'Y'
         AND (started_at IS DISTINCT FROM ${started}::timestamptz
           OR ended_at IS DISTINCT FROM ${ended}::timestamptz
           OR (actual_minutes IS NULL AND ${minutes}::int IS NOT NULL))
@@ -225,7 +233,7 @@ export async function setRunTimes(
 }
 
 export async function setRunDetails(
-  sql: SqlClient, todoId: string, runDate: string, input: RunDetails,
+  sql: SqlClient, owner: OwnerId, todoId: string, runDate: string, input: RunDetails,
 ): Promise<Run | null> {
   const id = validateId(todoId, "todo_id");
   const day = validateRunDate(runDate);
@@ -233,44 +241,48 @@ export async function setRunDetails(
   const [row] = await sql`
     UPDATE run_record SET actual_minutes = ${details.actual_minutes},
       started_at = ${details.started_at}, ended_at = ${details.ended_at}
-    WHERE todo_id = ${id} AND run_date = ${day} AND use_yn = 'Y'
+    WHERE owner_id = ${owner} AND todo_id = ${id} AND run_date = ${day} AND use_yn = 'Y'
+      AND EXISTS (SELECT 1 FROM todo t WHERE t.id = run_record.todo_id AND t.owner_id = ${owner})
     RETURNING id, todo_id, run_date::text, units, actual_minutes, started_at, ended_at, miss_reason, done, use_yn, created_at
   ` as RunRow[];
   return row ? serializeRun(row) : null;
 }
 
-export async function deleteRun(sql: SqlClient, todoId: string, runDate: string): Promise<boolean> {
+export async function deleteRun(sql: SqlClient, owner: OwnerId, todoId: string, runDate: string): Promise<boolean> {
   const id = validateId(todoId, "todo_id");
   const day = validateRunDate(runDate);
   const rows = await sql`
     UPDATE run_record SET use_yn = 'N'
-    WHERE todo_id = ${id} AND run_date = ${day} AND use_yn = 'Y'
+    WHERE owner_id = ${owner} AND todo_id = ${id} AND run_date = ${day} AND use_yn = 'Y'
+      AND EXISTS (SELECT 1 FROM todo t WHERE t.id = run_record.todo_id AND t.owner_id = ${owner})
     RETURNING id
   `;
   return rows.length > 0;
 }
 
-export async function listRuns(sql: SqlClient, todoId: string): Promise<Run[]> {
+export async function listRuns(sql: SqlClient, owner: OwnerId, todoId: string): Promise<Run[]> {
   const id = validateId(todoId, "todo_id");
   const rows = await sql`
     SELECT id, todo_id, run_date::text, units, actual_minutes, started_at, ended_at, miss_reason, done, use_yn, created_at
-    FROM run_record WHERE todo_id = ${id} AND use_yn = 'Y' ORDER BY run_date
+    FROM run_record WHERE owner_id = ${owner} AND todo_id = ${id} AND use_yn = 'Y'
+      AND EXISTS (SELECT 1 FROM todo t WHERE t.id = run_record.todo_id AND t.owner_id = ${owner})
+    ORDER BY run_date
   ` as RunRow[];
   return rows.map(serializeRun);
 }
 
 export async function setMissReason(
-  sql: SqlClient, todoId: string, reason: string | null, onChange?: () => void,
+  sql: SqlClient, owner: OwnerId, todoId: string, reason: string | null, onChange?: () => void,
 ): Promise<TodoState | null> {
   const id = validateId(todoId, "todo_id");
   const clean = validateMissReason(reason);
   const [[updated], [state]] = await sql.transaction((tx) => [
     tx`
       UPDATE todo SET miss_reason = ${clean}
-      WHERE id = ${id} AND use_yn = 'Y' AND miss_reason IS DISTINCT FROM ${clean}::text
+      WHERE owner_id = ${owner} AND id = ${id} AND use_yn = 'Y' AND miss_reason IS DISTINCT FROM ${clean}::text
       RETURNING id
     `,
-    tx`SELECT * FROM todo_state WHERE id = ${id}`,
+    tx`SELECT * FROM todo_state WHERE owner_id = ${owner} AND id = ${id}`,
   ]);
   if (updated) onChange?.();
   return state ? serializeTodo(state as TodoStateRow) : null;

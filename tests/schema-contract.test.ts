@@ -1,3 +1,4 @@
+import { OWNER_A } from "./helpers/owners";
 import { describe, expect, it } from "vitest";
 import contract from "../contracts/pds-schema-v2.json";
 import { TODO_SCOPE_PREDICATES } from "../db/todos";
@@ -84,24 +85,24 @@ describe("pds-schema-v2 contract", () => {
     expect(contract.enums.character_color).toEqual(CHARACTER_COLORS);
 
     await expect(sql`
-      INSERT INTO game_character (name, color) VALUES (${"Character"}, ${"#ff0000"})
+      INSERT INTO game_character (owner_id, name, color) VALUES (${OWNER_A}, ${"Character"}, ${"#ff0000"})
     `).rejects.toMatchObject({ code: "23514", constraint: "game_character_color_check" });
     await expect(sql`
       WITH n AS (SELECT nextval(pg_get_serial_sequence('plan', 'id')) AS id)
-      INSERT INTO plan (id, root_id, period_kind, starts_at, ends_at, success_criteria)
-      SELECT id, id, ${"unsupported"}, ${"2026-12-01T00:00:00Z"}::timestamptz, ${"2026-12-02T00:00:00Z"}::timestamptz, ${"Ok"}
+      INSERT INTO plan (owner_id, id, root_id, period_kind, starts_at, ends_at, success_criteria)
+      SELECT ${OWNER_A}, id, id, ${"unsupported"}, ${"2026-12-01T00:00:00Z"}::timestamptz, ${"2026-12-02T00:00:00Z"}::timestamptz, ${"Ok"}
       FROM n
     `).rejects.toMatchObject({ code: "23514", constraint: "plan_period_kind_check" });
     await expect(sql`
       WITH n AS (SELECT nextval(pg_get_serial_sequence('plan', 'id')) AS id)
-      INSERT INTO plan (id, root_id, period_kind, starts_at, ends_at, success_criteria)
-      SELECT id, id, 'daily', '2026-12-01T15:00:00Z', '2026-12-02T15:00:00Z', 'Ok'
+      INSERT INTO plan (owner_id, id, root_id, period_kind, starts_at, ends_at, success_criteria)
+      SELECT ${OWNER_A}, id, id, 'daily', '2026-12-01T15:00:00Z', '2026-12-02T15:00:00Z', 'Ok'
       FROM n
     `).rejects.toMatchObject({ code: "23514", constraint: "plan_daily_fields" });
     await expect(sql`
       WITH n AS (SELECT nextval(pg_get_serial_sequence('entry', 'id')) AS id)
-      INSERT INTO entry (id, root_id, period_kind, title, clear_minutes, use_yn)
-      SELECT id, id, ${"weekly"}, ${"Test"}, ${1}, ${"X"} FROM n
+      INSERT INTO entry (owner_id, id, root_id, period_kind, title, clear_minutes, use_yn)
+      SELECT ${OWNER_A}, id, id, ${"weekly"}, ${"Test"}, ${1}, ${"X"} FROM n
     `).rejects.toMatchObject({ code: "23514", constraint: "entry_use_yn_check" });
   });
 });

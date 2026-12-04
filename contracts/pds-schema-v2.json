@@ -34,11 +34,12 @@
         "sort_order": { "type": "integer", "nullable": false, "default": "0" },
         "created_at": { "type": "timestamp with time zone", "nullable": false, "default": "now()" },
         "color": { "type": "text", "nullable": true, "default": null },
-        "use_yn": { "type": "character(1)", "nullable": false, "default": "'Y'" }
+        "use_yn": { "type": "character(1)", "nullable": false, "default": "'Y'" },
+        "owner_id": { "type": "text", "nullable": false, "default": null }
       },
       "primary_key": ["id"],
       "unique_indexes": [
-        { "name": "game_character_one_active_name", "columns": ["name"], "where": "use_yn = 'Y'" }
+        { "name": "game_character_one_active_name", "columns": ["owner_id", "name"], "where": "use_yn = 'Y'" }
       ],
       "checks": ["Name is nonempty.", "Color is NULL or one of enums.character_color.", "Use flag is Y or N."]
     },
@@ -59,12 +60,13 @@
         "tags": { "type": "text[]", "nullable": false, "default": "'{}'" },
         "sort_order": { "type": "integer", "nullable": false, "default": "0" },
         "use_yn": { "type": "character(1)", "nullable": false, "default": "'Y'" },
-        "created_at": { "type": "timestamp with time zone", "nullable": false, "default": "now()" }
+        "created_at": { "type": "timestamp with time zone", "nullable": false, "default": "now()" },
+        "owner_id": { "type": "text", "nullable": false, "default": null }
       },
       "primary_key": ["id"],
       "unique_indexes": [
         { "name": "entry_one_current", "columns": ["root_id"], "where": "use_yn = 'Y'" },
-        { "name": "entry_one_per_title", "columns": ["COALESCE(character_id, 0)", "title"], "where": "use_yn = 'Y'" }
+        { "name": "entry_one_per_title", "columns": ["owner_id", "COALESCE(character_id, 0)", "title"], "where": "use_yn = 'Y'" }
       ],
       "checks": [
         "Title is nonempty.",
@@ -90,12 +92,13 @@
         "created_at": { "type": "timestamp with time zone", "nullable": false, "default": "now()" },
         "budget_minutes": { "type": "integer", "nullable": true, "default": null },
         "pick_source": { "type": "text", "nullable": true, "default": null },
-        "retro_decision": { "type": "jsonb", "nullable": true, "default": null }
+        "retro_decision": { "type": "jsonb", "nullable": true, "default": null },
+        "owner_id": { "type": "text", "nullable": false, "default": null }
       },
       "primary_key": ["id"],
       "unique_indexes": [
         { "name": "plan_one_current", "columns": ["root_id"], "where": "use_yn = 'Y'" },
-        { "name": "plan_one_per_period", "columns": ["period_kind", "starts_at"], "where": "use_yn = 'Y' AND period_kind <> 'event'" }
+        { "name": "plan_one_per_period", "columns": ["owner_id", "period_kind", "starts_at"], "where": "use_yn = 'Y' AND period_kind <> 'event'" }
       ],
       "checks": [
         "Period kind is weekly, monthly, event or daily.",
@@ -127,7 +130,8 @@
         "title": { "type": "text", "nullable": false, "default": null },
         "character_id": { "type": "bigint", "nullable": true, "default": null },
         "miss_reason": { "type": "text", "nullable": true, "default": null },
-        "created_at": { "type": "timestamp with time zone", "nullable": false, "default": "now()" }
+        "created_at": { "type": "timestamp with time zone", "nullable": false, "default": "now()" },
+        "owner_id": { "type": "text", "nullable": false, "default": null }
       },
       "primary_key": ["id"],
       "unique_indexes": [
@@ -163,7 +167,8 @@
         "target_count": { "type": "integer", "nullable": false, "default": "1" },
         "miss_reason": { "type": "text", "nullable": true, "default": null },
         "use_yn": { "type": "character(1)", "nullable": false, "default": "'Y'" },
-        "created_at": { "type": "timestamp with time zone", "nullable": false, "default": "now()" }
+        "created_at": { "type": "timestamp with time zone", "nullable": false, "default": "now()" },
+        "owner_id": { "type": "text", "nullable": false, "default": null }
       },
       "primary_key": ["id"],
       "unique_indexes": [
@@ -192,7 +197,8 @@
         "miss_reason_auto": { "type": "boolean", "nullable": false, "default": "false" },
         "done": { "type": "boolean", "nullable": false, "default": "true" },
         "use_yn": { "type": "character(1)", "nullable": false, "default": "'Y'" },
-        "created_at": { "type": "timestamp with time zone", "nullable": false, "default": "now()" }
+        "created_at": { "type": "timestamp with time zone", "nullable": false, "default": "now()" },
+        "owner_id": { "type": "text", "nullable": false, "default": null }
       },
       "primary_key": ["id"],
       "unique_indexes": [
@@ -228,7 +234,8 @@
         "actual_minutes": { "type": "integer", "nullable": true, "default": null },
         "blocked": { "type": "boolean", "nullable": true, "default": null },
         "is_done": { "type": "boolean", "nullable": true, "default": null },
-        "entry_version_id": { "type": "bigint", "nullable": true, "default": null }
+        "entry_version_id": { "type": "bigint", "nullable": true, "default": null },
+        "owner_id": { "type": "text", "nullable": true, "default": null }
       },
       "primary_key": [],
       "unique_indexes": [],
