@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { CREDIT_TEXT } from "../../lib/ui/credit-text";
 import { RETRO_OVERLAY_TEXT } from "../../lib/ui/retro-text";
 import { isPlainClick, type Mode } from "../../lib/ui/mode";
 import { THEME_KEY, THEME_SCRIPT, otherTheme, resolveTheme, type Theme } from "../../lib/ui/theme";
@@ -71,6 +72,7 @@ export function Shell({ children, wide, notice, mode = "view", onMode, retro, ac
         {accountControl}
       </header>
       <div className="pd-stack">{children}</div>
+      <p className="pd-credit">{CREDIT_TEXT}</p>
     </div>
   );
 }

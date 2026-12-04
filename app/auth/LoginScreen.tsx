@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { authErrorMessage, passwordResetMessage, verificationErrorMessage } from "../../lib/ui/auth-errors";
+import { CREDIT_TEXT } from "../../lib/ui/credit-text";
 import { authClient } from "./client";
 import "./auth.css";
 
@@ -196,6 +197,7 @@ export function LoginScreen() {
         </>}
         {notice && <p role="status">{notice}</p>}
         {error && <p role="alert">{error}</p>}
+        <p className="pd-credit">{CREDIT_TEXT}</p>
       </section>
     </main>
   );

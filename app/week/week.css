@@ -431,3 +431,5 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd .pd-charbtn[disabled] { opacity: .45; }
 .pd-charbtn > .pd-icon { --pd-icon: 28px; outline: 2px solid var(--cc, var(--line)); outline-offset: 1px; }
 .pd-snaplabel { font-weight: 800; font-size: .8rem; }
+
+.pd-credit { margin: 16px 0 0; color: var(--dim); font-size: .75rem; line-height: 1.5; text-align: center; overflow-wrap: anywhere; }

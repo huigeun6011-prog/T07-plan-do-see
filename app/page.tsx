@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { connectDatabase } from "../db/client";
 import { loadRegistration } from "../db/register";
 import { loadWeek } from "../db/week";
+import { CREDIT_TEXT } from "../lib/ui/credit-text";
 import { parseBossIconIndex } from "../lib/boss-icons";
 import { parseJobAliases } from "../lib/job-aliases";
 import { parseCatalog, type CatalogRow } from "../lib/catalog";
@@ -45,6 +46,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{
         <section className="pd-card pd-auth-card" aria-labelledby="auth-title">
           <h1 id="auth-title">접근 권한이 없습니다</h1>
           <SignOutButton />
+          <p className="pd-credit">{CREDIT_TEXT}</p>
         </section>
       </main>
     );

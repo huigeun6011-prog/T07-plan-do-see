@@ -38,3 +38,11 @@ it("renders denied access and sign-out without reading diary data", async () => 
   expect(loadWeek).not.toHaveBeenCalled();
   expect(loadRegistration).not.toHaveBeenCalled();
 });
+
+it("shows the image credit on the login and no-access screens", async () => {
+  const { CREDIT_TEXT } = await import("../lib/ui/credit-text");
+  vi.mocked(requireOwner).mockRejectedValueOnce(new AuthError());
+  expect(renderToStaticMarkup(await Home({ searchParams: Promise.resolve({}) }))).toContain(CREDIT_TEXT);
+  vi.mocked(requireOwner).mockRejectedValueOnce(new ForbiddenError());
+  expect(renderToStaticMarkup(await Home({ searchParams: Promise.resolve({}) }))).toContain(CREDIT_TEXT);
+});
