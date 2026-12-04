@@ -6,6 +6,11 @@
 | `PROJECT.md` | You need purpose, scope or glossary | Orchestrator + human |
 | `ARCHITECTURE.md` | You touch structure or conventions | Orchestrator, from worker reports |
 | `ROADMAP.md` | You need priorities | Orchestrator + human |
+| `TASK.md`, `TASK-7.md` | You need the grading source (task 6, task 7 verbatim) | Copied once, never edited |
+| `LOCAL-SETUP.md` | You set up another computer | Orchestrator |
+| `SUBMISSION.md`, `submission/img/` | The task 6 submission document and its annotated images | Orchestrator |
+| `SUBMISSION-T07.md` | The task 7 submission skeleton (six-part write-up, evidence list) | Orchestrator |
+| `history/` | You need the archived status and old decision logs | Orchestrator |
 | `agents/ROLES.md` | You need your role's rules or profile settings | Human / Orchestrator |
 | `agents/HANDOFF.md` | You delegate or report | Rarely |
 | `plans/` | You implement or review planned work | Planner output, saved by Orchestrator |

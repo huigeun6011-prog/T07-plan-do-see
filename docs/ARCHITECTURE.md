@@ -73,6 +73,12 @@ Update this file whenever structure, components or conventions change.
 | Boss catalog | CSV in the repository, read on the server by `app/register/page.tsx` and parsed by `lib/catalog.ts`; reward of a catalog entry = crystal price / party size; no image field yet | `data/boss-catalog.csv`, `lib/catalog.ts` |
 | Screenshot recognition prototype | replay the fixed-layout FHD scheduler and sequence experiments locally, including badge matching, buff comparisons and browser OCR | [`scripts/maple-recognition/`](../scripts/maple-recognition/README.md) |
 | Connection check (throwaway) | the page and the public `/ping` route are removed; `db/ping.*` and the production `ping` table are still there and go later | `db/ping.*` |
+| Accounts and sessions (task 7) | Neon Auth (managed Better Auth, `@neon/auth` 0.8.2): the auth handler route proxies the SDK (`/api/auth/*`), the browser client lives in `app/auth/client.ts`; `LoginScreen` (sign-in, sign-up, 6-digit email code step, password reset by email code, same Korean message for a wrong password and an unknown email) and `SignOutButton` (icon button); `/` without a session renders only the login screen and reads no data; `/` for a signed-in stranger renders the no-access screen. Messages are pure functions in `lib/ui/auth-errors.ts`. ADR 0013 | `app/auth/`, `app/api/auth/[...path]/route.ts`, `app/page.tsx`, `lib/ui/auth-errors.ts` |
+| Session and allowlist gate | `requireOwner()` reads the server session on every call (cookie cache off), then `assertAllowedEmail` against the env `ALLOWED_EMAILS` (fail closed), and only then returns an `OwnerId`; `ForbiddenError` and `AuthError`; the auth handler route applies the same allowlist to the email routes (sign-up, email code, password reset) and answers password reset requests with one neutral reply; every server action, route handler and page calls `requireOwner()` first (a test scans the `use server` files) | `app/auth/server.ts`, `app/api/auth/[...path]/route.ts`, `app/register/action-result.ts` |
+| Owner scoping | `owner_id text` on `game_character`, `entry`, `plan`, `plan_pick`, `todo`, `run_record` and in `todo_state`; every exported db function takes `(sql, owner, ...)` (`OwnerId` in `db/owner.ts`) and filters or inserts the owner in each statement; per-owner unique rules; lazy plan and todo generation per owner; ADR 0014, plan 0004 | `db/*.ts`, `db/owner.ts`, `db/schema.sql`, `tests/owner-*.test.ts`, `tests/helpers/owner-matrix.ts` |
+| Claim script | moves the task 6 rows (`owner_id` IS NULL) into one account in one transaction, idempotent, guarded by branch markers, dry run by default | `db/claim.ts`, `scripts/claim-data.mjs`, `npm run db:claim` |
+| Export (owner only) | `GET /export`: 401 without a session, 403 for a stranger, otherwise one JSON snapshot of the signed-in owner's rows without `owner_id` and nothing from `neon_auth` | `app/export/route.ts`, `db/export.ts` |
+| Credit line | one muted line about the game images, a single constant used by the page shell, the login screen and the no-access screen | `lib/ui/credit-text.ts`, `app/components/Shell.tsx`, `app/auth/LoginScreen.tsx` |
 
 No dedicated screen exists yet for the general history, overview, improvement or event plans (server side is built, see `docs/ROADMAP.md`).
 
@@ -80,11 +86,11 @@ Screen conventions: server actions are `'use server'` files next to the screen a
 
 ## Data model
 
-Five tables (`game_character`, `entry`, `plan`, `todo`, `run_record`) and the view `todo_state`; details in `docs/plans/0001-core-schema.md`, decision in ADR 0004. Versioned: `plan`, `entry`. Done state and retro numbers are derived. The tables exist on the Neon `dev`, `test` and `production` branches (production is empty). Edits to a registration create a new version and change only todos generated afterwards (todos hold a snapshot).
+Six tables (`game_character`, `entry`, `plan`, `plan_pick`, `todo`, `run_record`) and the view `todo_state`; details in `docs/plans/0001-core-schema.md` and `docs/plans/0003-daily-plan-and-doping.md`, decisions in ADR 0004 and ADR 0012. Versioned: `plan`, `entry`. Done state and retro numbers are derived. Every owned table has `owner_id` (task 7, ADR 0014); accounts live in the `neon_auth` schema of the same Neon branch (users, sessions, credential accounts with the password hash), which the app code never reads except in the claim script. The tables exist on the Neon branches of task 6 (`dev`, `test`, `production`) and of task 7 (`t07-dev`, `t07-test`, `t07-production`). Edits to a registration create a new version and change only todos generated afterwards (todos hold a snapshot).
 
 ## Data flow
 
-Browser -> Vercel (Next.js server code) -> Neon Postgres over HTTP (`@neondatabase/serverless`). Server code reads `DATABASE_URL`; the browser never sees it. Screens call server actions (and the export is a route handler); the server validates, runs parameterized SQL and returns a result; pages are rendered on demand (`force-dynamic`) from the database, so data survives refresh and restart.
+Browser -> Vercel (Next.js server code) -> Neon Postgres over HTTP (`@neondatabase/serverless`). Server code reads `DATABASE_URL`; the browser never sees it. Sign-in goes browser -> `/api/auth/*` (our route handler, allowlist gate) -> Neon Auth service; the session cookie is signed with `NEON_AUTH_COOKIE_SECRET`. Screens call server actions (and the export is a route handler); each starts with `requireOwner()` (server session check, then the allowlist), then the server validates, runs parameterized SQL scoped by the owner and returns a result; pages are rendered on demand (`force-dynamic`) from the database, so data survives refresh and restart.
 
 ## Conventions
 
@@ -94,7 +100,8 @@ Browser -> Vercel (Next.js server code) -> Neon Postgres over HTTP (`@neondataba
 - Testing: Vitest in `tests/` (`npm test`); change behavior, add or update a test.
 - Branches: `feat/<slug>`, `fix/<slug>`, `docs/<slug>`; one worktree per branch. Merge to `main` only with the human's OK.
 - Secrets: `.env.local` and Vercel environment variables only; `.env*` is git-ignored except `.env.example`.
-- Neon branches: `production` (real data), `dev` (development), `test` (automated tests, reset by the tests). A worktree's `.env.local` holds `dev` and `test` addresses plus the markers `NEON_BRANCH=dev` and `TEST_NEON_BRANCH=test`; the main folder's file is `production`. The schema script and the DB tests refuse to run unless the markers match, so never run them in the main folder.
+- Neon branches: task 6 `production` (frozen real data), `dev`, `test`; task 7 `t07-production` (real data, Neon Auth on), `t07-dev`, `t07-test` (automated tests, reset by the tests). A worktree's `.env.local` holds the dev and test addresses plus the markers `NEON_BRANCH=dev` and `TEST_NEON_BRANCH=test`; the schema script and the DB tests refuse to run unless the markers match, so never run them in the main folder (production steps use temporary marker lines, see `docs/LOCAL-SETUP.md`).
+- Access control: every new database function takes the owner and gets an entry in `tests/helpers/owner-matrix.ts`; a registry test fails otherwise (ADR 0014).
 - Driver: bigint ids arrive as strings, `text[]` as string arrays, timestamps as `Date`; dates must be selected as text (`date::text`) to avoid time-zone shifts.
 
 ## External dependencies
@@ -107,5 +114,6 @@ Browser -> Vercel (Next.js server code) -> Neon Postgres over HTTP (`@neondataba
 | `@neondatabase/serverless` | Postgres driver for the serverless runtime (HTTP) | ADR 0003, chosen by Implementer per Neon guidance |
 | Neon (Postgres) | Server database | ADR 0003 |
 | Vercel (Hobby) | Hosting; connected to the GitHub repo, a push to `main` deploys to production | ADR 0003 |
+| `@neon/auth` 0.8.2 (Neon Auth, managed Better Auth) | accounts, password hashing (scrypt by default), sessions, email codes | ADR 0013 |
 | Vitest | Tests | ADR 0003 |
 | `@anthropic-ai/sdk` (planned) | AI recap, server-side only | ADR 0005 |

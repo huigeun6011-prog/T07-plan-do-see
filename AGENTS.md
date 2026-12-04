@@ -13,12 +13,12 @@ Single source of truth for every AI agent in this repo (Claude Code, Codex, Anti
 
 ## 2. Project snapshot
 
-- **What:** Plan-Do-See diary (ALEPH task 6, text in `docs/TASK.md`): plan, todo, run record and retro linked in a server DB, no login. First real data: the owner's weekly MapleStory boss routine. Details in `docs/PROJECT.md`.
-- **Stack:** Next.js (React, TypeScript) on Vercel, Neon Postgres, plain SQL with parameterized queries (ADR 0003)
+- **What:** Plan-Do-See diary. Task 6 (`docs/TASK.md`, submitted and frozen in the repository `T06-plan-do-see`): plan, todo, run record and retro linked in a server DB, no login. THIS repository is task 7 (`docs/TASK-7.md`): the same diary with accounts, sessions and per-account access control, used by the owner only. First real data: the owner's weekly MapleStory boss routine. Details in `docs/PROJECT.md`.
+- **Stack:** Next.js (React, TypeScript) on Vercel, Neon Postgres, plain SQL with parameterized queries (ADR 0003), Neon Auth for accounts (ADR 0013), owner scoping on every record (ADR 0014)
 - **Install:** `npm ci`
-- **Test:** `npm test` (Vitest). Run it in a worktree whose `.env.local` has the `dev` and `test` addresses and the branch markers; it refuses in the main folder (production).
+- **Test:** `npm test` (Vitest). Run it in a worktree whose `.env.local` has the `t07-dev` and `t07-test` addresses and the branch markers; it refuses in the main folder (production). Never run two full test runs at once (they share the `t07-test` branch).
 - **Lint/format:** `N/A` for now; the type check runs inside `npm run build`
-- **Run:** `npm run dev` (local); `npm run build` then `npm start` for a production run. Needs `.env.local` with `DATABASE_URL` (see `.env.example`).
+- **Run:** `npm run dev` (local); `npm run build` then `npm start` for a production run. Needs `.env.local` (variables and where to get them: `docs/LOCAL-SETUP.md`; names in `.env.example`).
 
 A command that does not apply to this project (for example lint for a novel) is written `N/A`; skip it, do not invent one.
 
@@ -44,10 +44,11 @@ Profile settings and report formats: `docs/agents/ROLES.md`, `docs/agents/HANDOF
 - Reviewer: run when needed, by a different provider than the author (Implementer/Codex diff → Reviewer-Claude; UI/Claude diff → Reviewer-Codex). Afterwards check its worktree with `git status` and discard any edit. At most 2 review rounds, then bring it to the human.
 - Cost: use the cheapest profile that fits; do not use a more expensive model than the profiles define without asking.
 - Every confirmed decision gets one line in STATUS.md "Decision log" (what + why). Update STATUS.md whenever a worker is launched or returns.
-- Hard-to-reverse decisions also get an ADR (§5). Ask the human before merging to `main` or deploying; signups, accounts and secrets are the human's to handle.
-- **Done** = all pass criteria of ALEPH task 6 cards 1-5 and its completion checklist are met, and a final Reviewer run (near the end) leaves no open high/medium findings.
-  - Give the Reviewer these focus areas: data loss or duplication, wrong aggregates, XSS or secret exposure, core flow (plan -> todo -> run -> retro) blocked.
-  - The Reviewer reads code only. The Orchestrator also verifies and reports: opens in a fresh private window without login (T06-C01), data survives a refresh, double-clicking complete leaves one record.
+- Hard-to-reverse decisions also get an ADR (§5). Ask the human before merging to `main` or deploying; signups, accounts and secrets are the human's to handle. **Exception (human, 2026-12-04):** a small UI-only change (a label, an icon, a credit line, styling; no database, authentication, access control or schema change) is merged and deployed without asking first and is checked with the touched tests and the build only, not the full suite. Everything else keeps the rule above and gets a full test run.
+- **Done** (task 6, history) = all pass criteria of ALEPH task 6 cards 1-5 and its completion checklist are met, and a final Reviewer run (near the end) leaves no open high/medium findings.
+- **Done** (task 7, current) = all pass criteria of ALEPH task 7 cards 1-5 (`docs/TASK-7.md`) and its completion checklist are met, with the evidence and the six-part authentication write-up in `docs/SUBMISSION-T07.md`, and a final Reviewer run leaves no open high/medium findings.
+  - Give the Reviewer these focus areas: any way an account can read, change, delete or detect another account's rows (SQL without an owner condition, foreign ids in bodies, list versus single-row paths), session and logout handling, password reset and email code abuse, secret or hash exposure (screens, responses, export, logs, Git), XSS.
+  - The Reviewer reads code only. The Orchestrator also verifies and reports: the submitted URLs open in a fresh private window without account or CAPTCHA (T07-C01), the first screen is the login screen (T07-C03), rejected requests show the real 401, 403 or 404 with before and after counts, a replayed session after logout is rejected.
 
 ## 5. Rules for all agents
 
@@ -84,12 +85,14 @@ The Orchestrator writes all project docs (`STATUS.md`, `ARCHITECTURE.md`, `ROADM
 
 ## 8. Working with this human (standing rules from the conversations)
 
-- **Language:** speak Korean to the human, in plain words; explain a term the first time you use it (the human asked "what was an ADR?"). Repo files stay English.
+- **Language:** speak Korean to the human, in plain words; explain a term the first time you use it (the human asked "what was an ADR?"). Repo files stay English. Korean only: never switch to Japanese or another language mid-conversation (the human objected on 2026-12-04). Keep answers short; the human does not read long text.
 - **Question first:** when the human asks a question or says "just asking", answer it and change nothing. When a doc or process change is proposed, say in Korean how you would change it and wait for the OK before editing. Only an explicit go-ahead ("반영해", "해", "ㅇㅇ") starts work.
 - **Judge honestly:** say what is right even if the human leans another way; the human may overrule. Task conditions (`docs/TASK.md`) are guidelines the human may break; useful extras that fit the project are welcome, so ask "does it fit and help?", not only "does the task require it?". Do not make the human do what a tool can do.
 - **Report what is true:** say what you ran and what you did not verify (for example a screenshot that timed out, a layout not seen, something only read in the code). Never imply a check you did not do.
 - **Approvals:** merging to `main` (which deploys), changes to the `production` database, new accounts, secrets or paid services are the human's call each time. One "decide it yourself" applies only to the item it was said about.
-- **Real data:** once the human has entered real plans, `production` holds data that cannot be recreated: never truncate, delete from or change its schema without the human's explicit OK, and before any such change tell the human to download `/export` first. Schema changes must be additive and idempotent.
+- **Real data:** once the human has entered real plans, `production` holds data that cannot be recreated: never truncate, delete from or change its schema without the human's explicit OK, and before any such change tell the human to download `/export` first. Schema changes must be additive and idempotent. For task 7 the real data lives in the Neon branch `t07-production` (the task 6 branch `production` is frozen: do not touch it).
+- **Secrets and personal data:** never print or log connection strings, cookie secrets, passwords, tokens or the human's real email addresses, and never write them into a repository file or a commit message (the repository is public). Read secrets only through code that uses them without showing them (for example piping `neon connection-string` into `vercel env`). Throwaway test accounts use `@example.com` addresses and random passwords that are never stored.
+- **Verify workers:** a worker's report can be wrong or garbled; read the diff and run the checks yourself before saying "done".
 - **Who designs:** a screen whose server side already exists (for example the retro screen W4) goes straight to the UI profile after the human confirms the chunk; use the Planner only for a big design decision that changes the data model or public behavior, and say so before starting.
 - **Test data:** use the `dev` database with fake data and remove your own test data afterwards; never write test data to `production`; do not erase the human's own test data in `dev` without asking.
 - **Cost:** be economical with tokens and agents. A Reviewer runs only for big screen changes and the final check, not early; do not start test or helper agents unless they clearly pay off; print only the values you need from tool and browser output; prefer one batched message to a worker over several small ones.

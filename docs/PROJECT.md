@@ -1,6 +1,6 @@
-# Plan-Do-See Diary (ALEPH task 6)
+# Plan-Do-See Diary (ALEPH tasks 6 and 7)
 
-Task text (verbatim): `docs/TASK.md`. It is the source of truth for the pass criteria (T06-Cxx).
+Task texts (verbatim): `docs/TASK.md` (task 6, T06-Cxx, submitted and frozen in the repository `T06-plan-do-see`) and `docs/TASK-7.md` (task 7, T07-Cxx: accounts, sessions and access control on top of the same diary). They are the source of truth for the pass criteria. This repository is the task 7 line; the sections below describe the diary itself, and the task 7 additions are in "Task 7 scope".
 
 ## Purpose
 
@@ -10,7 +10,7 @@ Why it exists beyond the checklist the owner already uses (maplechecklist.com, w
 
 ## Users and use cases
 
-- One user (the owner). The link is public; anyone with it can read and write (no login until task 7).
+- One user (the owner). Task 6: the link was public, anyone with it could read and write. Task 7: sign-in is required and only the owner's account is allowed (allowlist, sign-up closed), so the data is private.
 - Weekly: see what is left per character, tick bosses off, record how long they took; events (with their own period and missions) are tracked as separate plans.
 - Daily: say how many minutes are available, get a suggested set of bosses (advisory only).
 - Monthly: check whether the doping coins last until month end.
@@ -36,11 +36,19 @@ Non-goals (explicitly out of scope):
 - Predicting whether the week can be completed.
 - Reading game memory, hooking the process or intercepting game traffic.
 - Scraping maple-boss.com (its terms forbid automated collection).
-- Login and access control (task 7).
+- Social sign-in, multi-factor sign-in and passkeys (Google sign-in was discarded on 2026-12-04; they are listed as open limits in the task 7 submission).
+
+## Task 7 scope (accounts and access control)
+
+- Sign-up, sign-in, sign-out, email verification code at sign-up, password reset by email code; Neon Auth, ADR 0013. Password hashes are made and kept by the service, never read by the app.
+- Every record belongs to one account; every read, update and delete is owner-scoped; rejected requests show 401, 403 or a 404 that hides existence; ADR 0014, plan 0004.
+- The task 6 data is moved into the owner's account; export of the owner's data; account deletion with the owner's data (to build).
+- Owner-only operation (the human's wish): allowlist `ALLOWED_EMAILS`, sign-up closed at the service, no CAPTCHA (T07-C01 forbids it on the submitted URLs); rate limits and DDoS: the platform's, plus a firewall rate limit if the plan allows.
+- A five-day real-use run with one rule change (plan 0005, parked) and the authentication write-up (`docs/SUBMISSION-T07.md`).
 
 ## Constraints
 
-- Public, login-free link: enter only content that is fine to be public. No character nicknames or account data; job names are fine.
+- Task 6 constraint (history): the link was public and login-free, so only content fine to be public could be entered. Task 7: the link opens only a login screen; the diary is private to the owner's account. Still no character nicknames or other people's data; job names are fine.
 - Data lives in a server database, not browser storage.
 - Dates use Seoul time; resets are Thursday 00:00 (weekly) and 1st 00:00 (monthly).
 - No secrets in the browser, deploy files, network responses, console or Git history.
@@ -49,7 +57,7 @@ Non-goals (explicitly out of scope):
 
 ## Stack
 
-Next.js (React, TypeScript) on Vercel Hobby with GitHub auto-deploy, Neon Free Postgres, plain SQL (ADR 0003). AI recap through the Anthropic API (ADR 0005).
+Next.js (React, TypeScript) on Vercel Hobby with GitHub auto-deploy, Neon Free Postgres, plain SQL (ADR 0003), Neon Auth for accounts (ADR 0013). AI recap through the Anthropic API (ADR 0005, not built).
 
 ## Glossary
 
