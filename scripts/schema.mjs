@@ -18,6 +18,9 @@ export function selectSchemaDatabase(env, { test = false, production = false } =
   if (env[marker] !== mode) {
     throw new SchemaConfigurationError(`${marker} must be exactly "${mode}".`);
   }
+  if (test && env.NEON_BRANCH !== "dev") {
+    throw new SchemaConfigurationError('NEON_BRANCH must be exactly "dev" to reset the test schema.');
+  }
 
   const primaryUrl = env.DATABASE_URL_UNPOOLED;
   const primaryHost = directHost(primaryUrl);

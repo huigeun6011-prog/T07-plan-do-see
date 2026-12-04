@@ -1,3 +1,4 @@
+import { OWNER_A } from "./helpers/owners";
 import { describe, expect, it } from "vitest";
 import { createCharacter, hideCharacter } from "../db/characters";
 import { confirmDayPlan, getDayPlan, getDayPlanHistory, reviseDayPlan, setPickMissReason, type DayPlanPickInput } from "../db/day-plan";
@@ -22,17 +23,17 @@ const pick = (todoId: string, position = 1, plannedUnits = 1): DayPlanPickInput 
 describe("daily plans", () => {
   const sql = useTestDatabase();
   const confirm = (picks: DayPlanPickInput[]) =>
-    confirmDayPlan(sql, { budgetMinutes: 40, pickSource: "own", picks }, now);
+    confirmDayPlan(sql, OWNER_A, { budgetMinutes: 40, pickSource: "own", picks }, now);
 
   async function setup() {
-    const character = await createCharacter(sql, "Hero");
-    const entry = await createEntry(sql, {
+    const character = await createCharacter(sql, OWNER_A, "Hero");
+    const entry = await createEntry(sql, OWNER_A, {
       character_id: character.id, period_kind: "weekly", title: "Boss",
       clear_minutes: 7, doping: "콜렉터", reward_meso: 0, party_size: 1, target_count: 3,
     });
-    const weekly = await ensurePeriodPlan(sql, "weekly", now);
-    const [boss] = await listTodos(sql, { planRootId: weekly.root_id }, now);
-    const task = await createTodo(sql, weekly.root_id, { title: "Improvement", expected_minutes: 0 });
+    const weekly = await ensurePeriodPlan(sql, OWNER_A, "weekly", now);
+    const [boss] = await listTodos(sql, OWNER_A, { planRootId: weekly.root_id }, now);
+    const task = await createTodo(sql, OWNER_A, weekly.root_id, { title: "Improvement", expected_minutes: 0 });
     return { character, entry, weekly, boss, task };
   }
 
@@ -49,7 +50,7 @@ describe("daily plans", () => {
       pick_source: "own", created_at: now.toISOString(), ends_at: tomorrow.toISOString(),
       starts_at: "2026-12-02T15:00:00.000Z",
     }) });
-    await expect(getDayPlan(sql, day)).resolves.toEqual({
+    await expect(getDayPlan(sql, OWNER_A, day)).resolves.toEqual({
       plan: created.plan,
       picks: [
         expect.objectContaining({
@@ -63,19 +64,19 @@ describe("daily plans", () => {
         }),
       ],
     });
-    await expect(getDayPlan(sql, "2026-12-02")).resolves.toBeNull();
-    await expect(getDayPlan(sql, "2026-12-04")).resolves.toBeNull();
+    await expect(getDayPlan(sql, OWNER_A, "2026-12-02")).resolves.toBeNull();
+    await expect(getDayPlan(sql, OWNER_A, "2026-12-04")).resolves.toBeNull();
   });
 
   it("accepts the payload the day screen sends: a doping boss, a monthly boss and a counter in one plan", async () => {
-    const character = await createCharacter(sql, "Hero");
+    const character = await createCharacter(sql, OWNER_A, "Hero");
     const base = { character_id: character.id, reward_meso: 0, party_size: 1, target_count: 1 };
-    await createEntry(sql, { ...base, period_kind: "weekly", title: "하드 스우", clear_minutes: 15, doping: "풀도핑" });
-    await createEntry(sql, { ...base, period_kind: "weekly", title: "사냥", clear_minutes: 30, target_count: 6, doping: "", tags: ["mission"] });
-    await createEntry(sql, { ...base, period_kind: "monthly", title: "하드 검은 마법사", clear_minutes: 10, doping: "콜렉터" });
-    const weekly = await ensurePeriodPlan(sql, "weekly", now);
-    const monthly = await ensurePeriodPlan(sql, "monthly", now);
-    const byTitle = async (root: string) => new Map((await listTodos(sql, { planRootId: root }, now)).map((t) => [t.title, t.id]));
+    await createEntry(sql, OWNER_A, { ...base, period_kind: "weekly", title: "하드 스우", clear_minutes: 15, doping: "풀도핑" });
+    await createEntry(sql, OWNER_A, { ...base, period_kind: "weekly", title: "사냥", clear_minutes: 30, target_count: 6, doping: "", tags: ["mission"] });
+    await createEntry(sql, OWNER_A, { ...base, period_kind: "monthly", title: "하드 검은 마법사", clear_minutes: 10, doping: "콜렉터" });
+    const weekly = await ensurePeriodPlan(sql, OWNER_A, "weekly", now);
+    const monthly = await ensurePeriodPlan(sql, OWNER_A, "monthly", now);
+    const byTitle = async (root: string) => new Map((await listTodos(sql, OWNER_A, { planRootId: root }, now)).map((t) => [t.title, t.id]));
     const w = await byTitle(weekly.root_id);
     const m = await byTitle(monthly.root_id);
     const created = await confirm([
@@ -84,23 +85,23 @@ describe("daily plans", () => {
       { todoId: w.get("사냥")!, position: 3, plannedUnits: 2, blockNo: null, blockLevel: null },
     ]);
     expect(created.plan).toMatchObject({ expected_minutes: 15 + 10 + 60, success_criteria: "계획한 3개 완료" });
-    const stored = await getDayPlan(sql, day);
+    const stored = await getDayPlan(sql, OWNER_A, day);
     expect(stored?.picks.map((p) => [p.title, p.planned_units, p.block_level])).toEqual([["하드 스우", 1, 3], ["하드 검은 마법사", 1, 3], ["사냥", 2, null]]);
   });
 
   it("loads a leveled mission and saves it with a boss in the same doping block", async () => {
-    const character = await createCharacter(sql, "Hero");
+    const character = await createCharacter(sql, OWNER_A, "Hero");
     const base = { character_id: character.id, reward_meso: 0, party_size: 1, doping: "풀도핑", period_kind: "weekly" } as const;
-    await createEntry(sql, { ...base, title: "Boss", clear_minutes: 20, tags: ["boss"] });
-    await createEntry(sql, { ...base, title: "Mission", clear_minutes: 10, tags: ["mission"] });
-    const { runs } = buildDayRuns(await loadWeek(sql, now));
+    await createEntry(sql, OWNER_A, { ...base, title: "Boss", clear_minutes: 20, tags: ["boss"] });
+    await createEntry(sql, OWNER_A, { ...base, title: "Mission", clear_minutes: 10, tags: ["mission"] });
+    const { runs } = buildDayRuns(await loadWeek(sql, OWNER_A, now));
     expect(runs.find((run) => run.kind === "mission")).toMatchObject({ level: "풀도핑", mesoPerUnit: 0 });
 
     const payload = confirmPayload(recommend(runs, [], 30), 30, "recommended");
     const mission = payload.picks.find((pick) => pick.sequence?.kind === "mission")!;
-    await expect(confirmDayPlan(sql, { ...payload, picks: [{ ...mission, position: 1 }] }, now)).rejects.toMatchObject({ field: "picks" });
-    await confirmDayPlan(sql, payload, now);
-    const stored = await getDayPlan(sql, day);
+    await expect(confirmDayPlan(sql, OWNER_A, { ...payload, picks: [{ ...mission, position: 1 }] }, now)).rejects.toMatchObject({ field: "picks" });
+    await confirmDayPlan(sql, OWNER_A, payload, now);
+    const stored = await getDayPlan(sql, OWNER_A, day);
     const [segment] = segmentsFromPicks(stored!.picks, () => 0);
     expect(segment.blocks).toMatchObject([{
       level: 3, minutes: 30, capacityMinutes: 30,
@@ -122,12 +123,12 @@ describe("daily plans", () => {
   it("returns the stored result on repeat confirmation even if the original todo is done", async () => {
     const { boss, task } = await setup();
     const { plan } = await confirm([pick(boss.id)]);
-    await completeTodo(sql, boss.id, now, { units: 3 });
-    await expect(confirmDayPlan(sql, {
+    await completeTodo(sql, OWNER_A, boss.id, now, { units: 3 });
+    await expect(confirmDayPlan(sql, OWNER_A, {
       budgetMinutes: 17, pickSource: "recommended", picks: [pick(boss.id), pick(task.id, 2)],
     }, now)).resolves.toEqual({ alreadyConfirmed: true, plan });
-    await expect(getDayPlan(sql, day)).resolves.toMatchObject({ picks: [{ todo_id: boss.id }] });
-    const next = await confirmDayPlan(sql, { budgetMinutes: 1, pickSource: "own", picks: [pick(task.id)] }, tomorrow);
+    await expect(getDayPlan(sql, OWNER_A, day)).resolves.toMatchObject({ picks: [{ todo_id: boss.id }] });
+    const next = await confirmDayPlan(sql, OWNER_A, { budgetMinutes: 1, pickSource: "own", picks: [pick(task.id)] }, tomorrow);
     expect(next).toEqual({ plan: expect.objectContaining({ starts_at: tomorrow.toISOString() }) });
   });
 
@@ -135,7 +136,7 @@ describe("daily plans", () => {
     const { boss, task } = await setup();
     const results = await Promise.all([
       confirm([pick(boss.id, 1, 2), pick(task.id, 2)]),
-      confirmDayPlan(sql, {
+      confirmDayPlan(sql, OWNER_A, {
         budgetMinutes: 80, pickSource: "recommended",
         picks: [pick(task.id), pick(boss.id, 2, 3)],
       }, now),
@@ -144,9 +145,9 @@ describe("daily plans", () => {
     expect(winner).toBeGreaterThanOrEqual(0);
     const { plan } = results[winner];
     expect(results[1 - winner]).toEqual({ alreadyConfirmed: true, plan });
-    await expect(listPlans(sql, { kind: "daily" })).resolves.toEqual([plan]);
+    await expect(listPlans(sql, OWNER_A, { kind: "daily" })).resolves.toEqual([plan]);
     await expect(sql`SELECT count(*)::int AS count FROM plan_pick`).resolves.toEqual([{ count: 2 }]);
-    await expect(getDayPlan(sql, day)).resolves.toMatchObject({
+    await expect(getDayPlan(sql, OWNER_A, day)).resolves.toMatchObject({
       plan, picks: winner === 0
         ? [{ todo_id: boss.id, planned_units: 2 }, { todo_id: task.id }]
         : [{ todo_id: task.id }, { todo_id: boss.id, planned_units: 3 }],
@@ -156,55 +157,55 @@ describe("daily plans", () => {
   it("revises the budget twice, keeps each snapshot and its annotations, and leaves runs untouched", async () => {
     const { boss, task } = await setup();
     const { plan: first } = await confirm([pick(boss.id, 1, 3), pick(task.id, 2)]);
-    await setPickMissReason(sql, first.id, boss.id, "First boss reason");
-    await setPickMissReason(sql, first.id, task.id, "Original reason");
-    await completeTodo(sql, boss.id, now, { units: 1, actual_minutes: 8 });
+    await setPickMissReason(sql, OWNER_A, first.id, boss.id, "First boss reason");
+    await setPickMissReason(sql, OWNER_A, first.id, task.id, "Original reason");
+    await completeTodo(sql, OWNER_A, boss.id, now, { units: 1, actual_minutes: 8 });
     const runs = await sql`SELECT * FROM run_record`;
-    const firstSnapshot = await getDayPlan(sql, day);
+    const firstSnapshot = await getDayPlan(sql, OWNER_A, day);
     const change = { today: day, expectedVersionId: first.id, budgetMinutes: 20, pickSource: "own" as const, picks: [pick(boss.id, 1, 2)] };
-    const second = await reviseDayPlan(sql, change, now);
+    const second = await reviseDayPlan(sql, OWNER_A, change, now);
     if ("conflict" in second) throw new Error("Unexpected conflict");
-    expect((await getDayPlan(sql, day))?.picks[0].miss_reason).toBe("First boss reason");
-    await expect(reviseDayPlan(sql, change, now)).resolves.toEqual({ conflict: true });
-    await expect(setPickMissReason(sql, first.id, task.id, null)).rejects.toMatchObject({ field: "plan_id" });
-    await setPickMissReason(sql, second.plan.id, boss.id, "Revision reason");
-    const third = await reviseDayPlan(sql, {
+    expect((await getDayPlan(sql, OWNER_A, day))?.picks[0].miss_reason).toBe("First boss reason");
+    await expect(reviseDayPlan(sql, OWNER_A, change, now)).resolves.toEqual({ conflict: true });
+    await expect(setPickMissReason(sql, OWNER_A, first.id, task.id, null)).rejects.toMatchObject({ field: "plan_id" });
+    await setPickMissReason(sql, OWNER_A, second.plan.id, boss.id, "Revision reason");
+    const third = await reviseDayPlan(sql, OWNER_A, {
       ...change, expectedVersionId: second.plan.id, budgetMinutes: 60, picks: [pick(task.id), pick(boss.id, 2, 2)],
     }, now);
     if ("conflict" in third) throw new Error("Unexpected conflict");
     await expect(confirm([pick(task.id)])).resolves.toEqual({ alreadyConfirmed: true, plan: third.plan });
-    await expect(listPlans(sql, { kind: "daily" })).resolves.toEqual([third.plan]);
-    const history = await getDayPlanHistory(sql, day);
+    await expect(listPlans(sql, OWNER_A, { kind: "daily" })).resolves.toEqual([third.plan]);
+    const history = await getDayPlanHistory(sql, OWNER_A, day);
     expect(history.map(({ plan }) => [plan.id, plan.root_id, plan.budget_minutes, plan.use_yn])).toEqual([
       [first.id, first.id, 40, "N"], [second.plan.id, first.id, 20, "N"], [third.plan.id, first.id, 60, "Y"],
     ]);
     expect(history[0].picks).toEqual(firstSnapshot?.picks);
     expect(history[1].picks).toMatchObject([{ plan_id: second.plan.id, todo_id: boss.id, units_before: 1, planned_units: 2, miss_reason: "Revision reason" }]);
     expect(history[2].picks).toMatchObject([{ todo_id: task.id, miss_reason: null }, { todo_id: boss.id, miss_reason: "Revision reason" }]);
-    expect(history[2]).toEqual(await getDayPlan(sql, day));
+    expect(history[2]).toEqual(await getDayPlan(sql, OWNER_A, day));
     await expect(sql`SELECT * FROM run_record`).resolves.toEqual(runs);
   });
 
   it("checks revision fit using registered minutes even without a preview and leaves transition minutes as slack", async () => {
     const { character, boss, weekly } = await setup();
-    await createEntry(sql, {
+    await createEntry(sql, OWNER_A, {
       character_id: character.id, period_kind: "weekly", title: "Another boss",
       clear_minutes: 5, doping: "base", reward_meso: 0, party_size: 1, target_count: 1,
     });
-    await generateTodos(sql, weekly.root_id);
-    const second = (await listTodos(sql, { planRootId: weekly.root_id }, now)).find((todo) => todo.title === "Another boss")!;
+    await generateTodos(sql, OWNER_A, weekly.root_id);
+    const second = (await listTodos(sql, OWNER_A, { planRootId: weekly.root_id }, now)).find((todo) => todo.title === "Another boss")!;
     const picks = [pick(boss.id), pick(second.id, 2)];
     const input = { today: day, budgetMinutes: 11, pickSource: "own" as const, picks };
-    const { plan } = await confirmDayPlan(sql, input, now);
+    const { plan } = await confirmDayPlan(sql, OWNER_A, input, now);
     expect(plan.expected_minutes).toBe(12); // Existing first confirmations may save an over-budget own plan.
     const revision = { ...input, expectedVersionId: plan.id };
-    await expect(reviseDayPlan(sql, revision, now)).rejects.toMatchObject({
+    await expect(reviseDayPlan(sql, OWNER_A, revision, now)).rejects.toMatchObject({
       field: "budget_minutes", message: "최소 12분이 필요합니다.",
     });
-    expect(await getDayPlanHistory(sql, day)).toHaveLength(1);
+    expect(await getDayPlanHistory(sql, OWNER_A, day)).toHaveLength(1);
     await sql`UPDATE todo SET expected_minutes = 18 WHERE id = ${boss.id}`; // 6 min per boss unit
-    await expect(reviseDayPlan(sql, revision, now)).resolves.toMatchObject({ plan: { budget_minutes: 11, expected_minutes: 11 } });
-    const reopened = segmentsFromPicks((await getDayPlan(sql, day))!.picks, () => 0);
+    await expect(reviseDayPlan(sql, OWNER_A, revision, now)).resolves.toMatchObject({ plan: { budget_minutes: 11, expected_minutes: 11 } });
+    const reopened = segmentsFromPicks((await getDayPlan(sql, OWNER_A, day))!.picks, () => 0);
     expect(reopened.map((segment) => [segment.minutes, segment.transitionMinutes])).toEqual([[11, 1]]);
   });
 
@@ -212,14 +213,14 @@ describe("daily plans", () => {
     const { boss } = await setup();
     const { plan } = await confirm([pick(boss.id)]);
     const revision = { today: day, expectedVersionId: plan.id, budgetMinutes: 5, pickSource: "recommended" as const, picks: [pick(boss.id)] };
-    await expect(reviseDayPlan(sql, revision, tomorrow)).rejects.toMatchObject({ field: "today" });
-    await expect(confirmDayPlan(sql, revision, tomorrow)).rejects.toMatchObject({ field: "today" });
-    await completeTodo(sql, boss.id, now, { units: 3 });
-    await expect(reviseDayPlan(sql, revision, now)).rejects.toMatchObject({ field: "picks" });
-    expect((await getDayPlanHistory(sql, day)).map((version) => version.plan)).toEqual([plan]);
-    await expect(reviseDayPlan(sql, { ...revision, picks: [] }, now)).resolves.toMatchObject({ plan: { budget_minutes: 5 } });
-    await expect(getDayPlan(sql, day)).resolves.toMatchObject({ picks: [] });
-    await expect(getDayPlanHistory(sql, "2026-12-04")).resolves.toEqual([]);
+    await expect(reviseDayPlan(sql, OWNER_A, revision, tomorrow)).rejects.toMatchObject({ field: "today" });
+    await expect(confirmDayPlan(sql, OWNER_A, revision, tomorrow)).rejects.toMatchObject({ field: "today" });
+    await completeTodo(sql, OWNER_A, boss.id, now, { units: 3 });
+    await expect(reviseDayPlan(sql, OWNER_A, revision, now)).rejects.toMatchObject({ field: "picks" });
+    expect((await getDayPlanHistory(sql, OWNER_A, day)).map((version) => version.plan)).toEqual([plan]);
+    await expect(reviseDayPlan(sql, OWNER_A, { ...revision, picks: [] }, now)).resolves.toMatchObject({ plan: { budget_minutes: 5 } });
+    await expect(getDayPlan(sql, OWNER_A, day)).resolves.toMatchObject({ picks: [] });
+    await expect(getDayPlanHistory(sql, OWNER_A, "2026-12-04")).resolves.toEqual([]);
   });
 
   it("allows only one revision from the same version even with disjoint picks", async () => {
@@ -227,21 +228,21 @@ describe("daily plans", () => {
     const { plan } = await confirm([pick(boss.id)]);
     const revision = { today: day, expectedVersionId: plan.id, budgetMinutes: 15, pickSource: "own" as const };
     const results = await Promise.all([
-      reviseDayPlan(sql, { ...revision, picks: [pick(boss.id)] }, now),
-      reviseDayPlan(sql, { ...revision, picks: [pick(task.id)] }, now),
+      reviseDayPlan(sql, OWNER_A, { ...revision, picks: [pick(boss.id)] }, now),
+      reviseDayPlan(sql, OWNER_A, { ...revision, picks: [pick(task.id)] }, now),
     ]);
     expect(results.filter((result) => "conflict" in result)).toEqual([{ conflict: true }]);
-    expect(await getDayPlanHistory(sql, day)).toHaveLength(2);
+    expect(await getDayPlanHistory(sql, OWNER_A, day)).toHaveLength(2);
   });
 
   it("reopens the previewed pin order and keeps valid pins for another replan", async () => {
-    const ch = await createCharacter(sql, "Hero");
+    const ch = await createCharacter(sql, OWNER_A, "Hero");
     const base = { period_kind: "weekly" as const, reward_meso: 0, party_size: 1, target_count: 1 };
-    await createEntry(sql, { ...base, character_id: ch.id, title: "First", clear_minutes: 10, doping: "풀도핑" });
-    await createEntry(sql, { ...base, character_id: ch.id, title: "Middle", clear_minutes: 5, doping: "base" });
-    await createEntry(sql, { ...base, character_id: ch.id, title: "Last", clear_minutes: 12, doping: "콜렉터", target_count: 3 });
-    const weekly = await ensurePeriodPlan(sql, "weekly", now);
-    const todos = await listTodos(sql, { planRootId: weekly.root_id }, now);
+    await createEntry(sql, OWNER_A, { ...base, character_id: ch.id, title: "First", clear_minutes: 10, doping: "풀도핑" });
+    await createEntry(sql, OWNER_A, { ...base, character_id: ch.id, title: "Middle", clear_minutes: 5, doping: "base" });
+    await createEntry(sql, OWNER_A, { ...base, character_id: ch.id, title: "Last", clear_minutes: 12, doping: "콜렉터", target_count: 3 });
+    const weekly = await ensurePeriodPlan(sql, OWNER_A, "weekly", now);
+    const todos = await listTodos(sql, OWNER_A, { planRootId: weekly.root_id }, now);
     const byTitle = Object.fromEntries(todos.map((todo) => [todo.title, todo.id]));
     const runs = [
       { todoId: byTitle.First, characterId: ch.id, unitMinutes: 10, units: 1, level: 3 },
@@ -253,9 +254,9 @@ describe("daily plans", () => {
     if (!result.ok) throw new Error("Expected a plan");
     const payload = confirmPayload(result.plan, 60, "recommended", day);
     const reversed = payload.picks.map((p) => ({ ...p, position: payload.picks.length + 1 - p.position }));
-    await expect(confirmDayPlan(sql, { ...payload, picks: reversed }, now)).rejects.toMatchObject({ field: "picks" });
-    await confirmDayPlan(sql, payload, now);
-    const stored = (await getDayPlan(sql, day))!;
+    await expect(confirmDayPlan(sql, OWNER_A, { ...payload, picks: reversed }, now)).rejects.toMatchObject({ field: "picks" });
+    await confirmDayPlan(sql, OWNER_A, payload, now);
+    const stored = (await getDayPlan(sql, OWNER_A, day))!;
     const visibleOrder = (segments: typeof result.plan.segments) =>
       segments.flatMap((segment) => segmentParts(segment).flatMap((part) => part.runs.map((run) => run.todoId)));
     const expectedOrder = [byTitle.First, byTitle.Middle, byTitle.Last];
@@ -270,19 +271,19 @@ describe("daily plans", () => {
     );
     expect(reopened[0].blocks[1]).toMatchObject({ level: 2, minutes: 36, capacityMinutes: 60 });
     expect(remainingMustDos(stored.picks, runs)).toEqual(pins);
-    await completeTodo(sql, byTitle.First, now);
-    const refreshed = (await getDayPlan(sql, day))!;
+    await completeTodo(sql, OWNER_A, byTitle.First, now);
+    const refreshed = (await getDayPlan(sql, OWNER_A, day))!;
     expect(remainingMustDos(refreshed.picks, runs)).toEqual({ [byTitle.Last]: "last" });
   });
 
   it("rejects character reentry in both payload formats and preserves a historical reentry in saved order", async () => {
     const { character, boss, task, weekly } = await setup();
-    await createEntry(sql, {
+    await createEntry(sql, OWNER_A, {
       character_id: character.id, period_kind: "weekly", title: "Later boss",
       clear_minutes: 5, doping: "base", reward_meso: 0, party_size: 1, target_count: 1,
     });
-    await generateTodos(sql, weekly.root_id);
-    const later = (await listTodos(sql, { planRootId: weekly.root_id }, now)).find((todo) => todo.title === "Later boss")!;
+    await generateTodos(sql, OWNER_A, weekly.root_id);
+    const later = (await listTodos(sql, OWNER_A, { planRootId: weekly.root_id }, now)).find((todo) => todo.title === "Later boss")!;
     const reentry = [pick(boss.id), pick(task.id, 2), pick(later.id, 3)];
     await expect(confirm(reentry)).rejects.toMatchObject({ field: "picks" });
     const sequence = (segment: number, unitMinutes: number, level: 1 | 2) =>
@@ -291,7 +292,7 @@ describe("daily plans", () => {
       { ...pick(boss.id), blockNo: 1, blockLevel: 2, sequence: sequence(1, 7, 2) },
       { ...pick(later.id, 2), sequence: sequence(2, 5, 1) },
     ])).rejects.toMatchObject({ field: "picks" });
-    expect(await getDayPlan(sql, day)).toBeNull();
+    expect(await getDayPlan(sql, OWNER_A, day)).toBeNull();
 
     const contiguous = [pick(boss.id), pick(later.id, 2), pick(task.id, 3)];
     const { plan } = await confirm(contiguous);
@@ -299,10 +300,10 @@ describe("daily plans", () => {
     await sql`UPDATE plan_pick SET position = 4 WHERE plan_id = ${plan.id} AND todo_id = ${later.id}`;
     const oldOrder = [boss.id, task.id, later.id];
     const revision = { today: day, expectedVersionId: plan.id, budgetMinutes: 20, pickSource: "own" as const };
-    await expect(reviseDayPlan(sql, { ...revision, picks: reentry }, now)).rejects.toMatchObject({ field: "picks" });
-    expect((await getDayPlan(sql, day))?.picks.map((p) => p.todo_id)).toEqual(oldOrder);
-    await reviseDayPlan(sql, { ...revision, picks: contiguous }, now);
-    const history = await getDayPlanHistory(sql, day);
+    await expect(reviseDayPlan(sql, OWNER_A, { ...revision, picks: reentry }, now)).rejects.toMatchObject({ field: "picks" });
+    expect((await getDayPlan(sql, OWNER_A, day))?.picks.map((p) => p.todo_id)).toEqual(oldOrder);
+    await reviseDayPlan(sql, OWNER_A, { ...revision, picks: contiguous }, now);
+    const history = await getDayPlanHistory(sql, OWNER_A, day);
     expect(history.map(({ picks }) => picks.map((p) => p.todo_id))).toEqual([oldOrder, contiguous.map((p) => p.todoId)]);
     expect(segmentsFromPicks(history[0].picks, () => 0).map((segment) => segment.characterId)).toEqual([
       character.id, "", character.id,
@@ -313,31 +314,31 @@ describe("daily plans", () => {
     "rejects a %s without persisting any part of the request", async (reason) => {
       const { character, boss, task } = await setup();
       let rejected = pick(boss.id, 2);
-      if (reason === "done todo") await completeTodo(sql, boss.id, now, { units: 3 });
+      if (reason === "done todo") await completeTodo(sql, OWNER_A, boss.id, now, { units: 3 });
       if (reason === "too many units") {
-        await completeTodo(sql, boss.id, now, { units: 2 });
+        await completeTodo(sql, OWNER_A, boss.id, now, { units: 2 });
         rejected = pick(boss.id, 2, 2);
       }
-      if (reason === "inactive character") await hideCharacter(sql, character.id);
+      if (reason === "inactive character") await hideCharacter(sql, OWNER_A, character.id);
       if (reason === "unknown todo") rejected = pick("9223372036854775807", 2);
-      if (reason === "deleted todo") await deleteTodo(sql, boss.id);
+      if (reason === "deleted todo") await deleteTodo(sql, OWNER_A, boss.id);
       if (reason === "old week") {
-        const week = await ensurePeriodPlan(sql, "weekly", new Date("2026-11-26T00:00:00Z"));
-        const [old] = await listTodos(sql, { planRootId: week.root_id }, now);
+        const week = await ensurePeriodPlan(sql, OWNER_A, "weekly", new Date("2026-11-26T00:00:00Z"));
+        const [old] = await listTodos(sql, OWNER_A, { planRootId: week.root_id }, now);
         rejected = pick(old.id, 2);
       }
       await expect(confirm([pick(task.id), rejected])).rejects.toMatchObject({ field: "picks" });
-      await expect(getDayPlan(sql, day)).resolves.toBeNull();
+      await expect(getDayPlan(sql, OWNER_A, day)).resolves.toBeNull();
       await expect(sql`SELECT count(*)::int AS count FROM plan_pick`).resolves.toEqual([{ count: 0 }]);
     },
   );
 
   it("captures the units already completed today and keeps that baseline after another run", async () => {
     const { boss } = await setup();
-    await completeTodo(sql, boss.id, now, { units: 1 });
+    await completeTodo(sql, OWNER_A, boss.id, now, { units: 1 });
     await confirm([pick(boss.id, 1, 2)]);
-    await completeTodo(sql, boss.id, now, { units: 3 });
-    await expect(getDayPlan(sql, day)).resolves.toMatchObject({
+    await completeTodo(sql, OWNER_A, boss.id, now, { units: 3 });
+    await expect(getDayPlan(sql, OWNER_A, day)).resolves.toMatchObject({
       picks: [{ units_before: 1, units_today: 3, done_n: 3, planned_units: 2 }],
     });
   });
@@ -345,28 +346,28 @@ describe("daily plans", () => {
   it("rejects header editing and permits updating only the pick's miss reason", async () => {
     const { boss } = await setup();
     const { plan } = await confirm([pick(boss.id)]);
-    const before = await getDayPlan(sql, day);
-    await expect(editPlan(sql, plan.root_id, plan.id, {
+    const before = await getDayPlan(sql, OWNER_A, day);
+    await expect(editPlan(sql, OWNER_A, plan.root_id, plan.id, {
       title: "Edit", priority: 3, expected_minutes: 1, success_criteria: "Edit",
     })).rejects.toMatchObject({ field: "plan_id" });
-    await expect(setPickMissReason(sql, plan.id, boss.id, "  Missed  ")).resolves.toBe(true);
-    const after = await getDayPlan(sql, day);
+    await expect(setPickMissReason(sql, OWNER_A, plan.id, boss.id, "  Missed  ")).resolves.toBe(true);
+    const after = await getDayPlan(sql, OWNER_A, day);
     expect(after).toEqual({ plan, picks: [{ ...before?.picks[0], miss_reason: "Missed" }] });
-    await expect(setPickMissReason(sql, plan.id, boss.id, null)).resolves.toBe(true);
-    await expect(getDayPlan(sql, day)).resolves.toEqual(before);
+    await expect(setPickMissReason(sql, OWNER_A, plan.id, boss.id, null)).resolves.toBe(true);
+    await expect(getDayPlan(sql, OWNER_A, day)).resolves.toEqual(before);
   });
 
   it("keeps daily plans out of period retro detail, history and the queue", async () => {
     const { weekly, boss } = await setup();
     const afterWeek = new Date(weekly.ends_at);
-    const before = await getRetro(sql, weekly.root_id, afterWeek);
-    const history = await listRetroHistory(sql, {}, afterWeek);
-    const queue = await listPlansNeedingRetro(sql, afterWeek);
+    const before = await getRetro(sql, OWNER_A, weekly.root_id, afterWeek);
+    const history = await listRetroHistory(sql, OWNER_A, {}, afterWeek);
+    const queue = await listPlansNeedingRetro(sql, OWNER_A, afterWeek);
     const { plan } = await confirm([pick(boss.id)]);
-    await expect(getRetro(sql, plan.root_id, afterWeek)).resolves.toBeNull();
-    await expect(getRetro(sql, weekly.root_id, afterWeek)).resolves.toEqual(before);
-    await expect(listRetroHistory(sql, {}, afterWeek)).resolves.toEqual(history);
-    await expect(listRetroHistory(sql, { kind: "daily" }, afterWeek)).resolves.toEqual([]);
-    await expect(listPlansNeedingRetro(sql, afterWeek)).resolves.toEqual(queue);
+    await expect(getRetro(sql, OWNER_A, plan.root_id, afterWeek)).resolves.toBeNull();
+    await expect(getRetro(sql, OWNER_A, weekly.root_id, afterWeek)).resolves.toEqual(before);
+    await expect(listRetroHistory(sql, OWNER_A, {}, afterWeek)).resolves.toEqual(history);
+    await expect(listRetroHistory(sql, OWNER_A, { kind: "daily" }, afterWeek)).resolves.toEqual([]);
+    await expect(listPlansNeedingRetro(sql, OWNER_A, afterWeek)).resolves.toEqual(queue);
   });
 });

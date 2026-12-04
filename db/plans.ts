@@ -1,3 +1,4 @@
+import type { OwnerId } from "./owner";
 import type { SqlClient } from "./client";
 import { formatDeadline, nextPeriod, periodFor, todaySeoul } from "../lib/time";
 import {
@@ -53,7 +54,7 @@ function periodTitle(kind: PeriodKind, startsAt: Date, endsAt: Date): string {
 }
 
 export async function ensurePeriodPlan(
-  sql: SqlClient, kind: PeriodKind, now: Date, target: PeriodTarget = "current",
+  sql: SqlClient, owner: OwnerId, kind: PeriodKind, now: Date, target: PeriodTarget = "current",
 ): Promise<Plan> {
   const periodKind = validatePeriodKind(kind);
   const instant = validateDate(now, "now");
@@ -70,27 +71,27 @@ export async function ensurePeriodPlan(
   const [inserted] = await sql`
     WITH registrations AS (
       SELECT *, clear_minutes * target_count AS expected_minutes
-      FROM entry WHERE use_yn = 'Y' AND period_kind = ${periodKind}
+      FROM entry WHERE owner_id = ${owner} AND use_yn = 'Y' AND period_kind = ${periodKind}
         AND EXISTS (
-          SELECT 1 FROM game_character c WHERE c.id = entry.character_id AND c.use_yn = 'Y'
+          SELECT 1 FROM game_character c WHERE c.id = entry.character_id AND c.use_yn = 'Y' AND c.owner_id = ${owner}
         )
       ORDER BY id FOR SHARE
     ), n AS (
       SELECT nextval(pg_get_serial_sequence('plan', 'id')) AS id
     ), new_plan AS (
-      INSERT INTO plan (id, root_id, period_kind, title, starts_at, ends_at, success_criteria, expected_minutes)
-      SELECT n.id, n.id, ${periodKind}, ${title}, ${startsAt}, ${endsAt}, ${successCriteria},
+      INSERT INTO plan (owner_id, id, root_id, period_kind, title, starts_at, ends_at, success_criteria, expected_minutes)
+      SELECT ${owner}, n.id, n.id, ${periodKind}, ${title}, ${startsAt}, ${endsAt}, ${successCriteria},
              (SELECT COALESCE(sum(expected_minutes), 0)::int FROM registrations)
       FROM n
       WHERE NOT EXISTS (
-        SELECT 1 FROM plan WHERE period_kind = ${periodKind} AND starts_at = ${startsAt} AND use_yn = 'Y'
+        SELECT 1 FROM plan WHERE owner_id = ${owner} AND period_kind = ${periodKind} AND starts_at = ${startsAt} AND use_yn = 'Y'
       )
-      ON CONFLICT (period_kind, starts_at) WHERE use_yn = 'Y' AND period_kind <> 'event'
+      ON CONFLICT (owner_id, period_kind, starts_at) WHERE use_yn = 'Y' AND period_kind <> 'event'
       DO NOTHING
       RETURNING *
     ), initial_todos AS (
-      INSERT INTO todo (plan_id, entry_id, entry_version_id, title, note, character_id, due_at, tags, expected_minutes, target_count)
-      SELECT p.root_id, e.root_id, e.id, e.title, e.memo, e.character_id, p.ends_at, e.tags,
+      INSERT INTO todo (owner_id, plan_id, entry_id, entry_version_id, title, note, character_id, due_at, tags, expected_minutes, target_count)
+      SELECT p.owner_id, p.root_id, e.root_id, e.id, e.title, e.memo, e.character_id, p.ends_at, e.tags,
              e.expected_minutes, e.target_count
       FROM new_plan p CROSS JOIN registrations e
       ON CONFLICT (plan_id, entry_id) DO NOTHING
@@ -101,28 +102,29 @@ export async function ensurePeriodPlan(
 
   // A separate statement sees a concurrent winner that was invisible to the insert's snapshot.
   const [current] = await sql`
-    SELECT * FROM plan WHERE period_kind = ${periodKind} AND starts_at = ${startsAt} AND use_yn = 'Y'
+    SELECT * FROM plan WHERE owner_id = ${owner} AND period_kind = ${periodKind} AND starts_at = ${startsAt} AND use_yn = 'Y'
   ` as PlanRow[];
   if (!current) throw new Error("Could not find the current period plan.");
   return serializePlan(current);
 }
 
-export async function generateTodos(sql: SqlClient, planRootId: string): Promise<void> {
+export async function generateTodos(sql: SqlClient, owner: OwnerId, planRootId: string): Promise<void> {
   const root = validateId(planRootId, "plan_id");
   const [plan] = await sql`
     WITH current_plan AS (
-      SELECT root_id, period_kind, ends_at FROM plan WHERE root_id = ${root} AND use_yn = 'Y'
+      SELECT owner_id, root_id, period_kind, ends_at FROM plan
+      WHERE owner_id = ${owner} AND root_id = ${root} AND use_yn = 'Y'
     ), eligible AS (
-      SELECT p.root_id AS plan_id, p.ends_at, e.*
+      SELECT p.owner_id AS plan_owner, p.root_id AS plan_id, p.ends_at, e.*
       FROM current_plan p JOIN entry e ON e.period_kind = p.period_kind
-      WHERE p.period_kind <> 'event' AND e.use_yn = 'Y'
+      WHERE p.period_kind IN ('weekly','monthly') AND e.owner_id = ${owner} AND e.use_yn = 'Y'
         AND EXISTS (
-          SELECT 1 FROM game_character c WHERE c.id = e.character_id AND c.use_yn = 'Y'
+          SELECT 1 FROM game_character c WHERE c.id = e.character_id AND c.use_yn = 'Y' AND c.owner_id = ${owner}
         )
       ORDER BY e.id FOR SHARE OF e
     ), generated AS (
-      INSERT INTO todo (plan_id, entry_id, entry_version_id, title, note, character_id, due_at, tags, expected_minutes, target_count)
-      SELECT plan_id, root_id, id, title, memo, character_id, ends_at, tags,
+      INSERT INTO todo (owner_id, plan_id, entry_id, entry_version_id, title, note, character_id, due_at, tags, expected_minutes, target_count)
+      SELECT plan_owner, plan_id, root_id, id, title, memo, character_id, ends_at, tags,
              clear_minutes * target_count, target_count
       FROM eligible
       ON CONFLICT (plan_id, entry_id) DO NOTHING
@@ -138,22 +140,22 @@ export async function generateTodos(sql: SqlClient, planRootId: string): Promise
   }
 }
 
-export async function ensureCurrentPlans(sql: SqlClient, now: Date): Promise<{ weekly: Plan; monthly: Plan }> {
+export async function ensureCurrentPlans(sql: SqlClient, owner: OwnerId, now: Date): Promise<{ weekly: Plan; monthly: Plan }> {
   const instant = validateDate(now, "now");
   const weeklyStart = periodFor("weekly", instant).startsAt;
   const monthlyStart = periodFor("monthly", instant).startsAt;
   const current = await sql`
     SELECT p.*, EXISTS (
       SELECT 1 FROM entry e
-      JOIN game_character c ON c.id = e.character_id AND c.use_yn = 'Y'
-      WHERE e.period_kind = p.period_kind AND e.use_yn = 'Y'
+      JOIN game_character c ON c.id = e.character_id AND c.use_yn = 'Y' AND c.owner_id = ${owner}
+      WHERE e.owner_id = ${owner} AND e.period_kind = p.period_kind AND e.use_yn = 'Y'
         AND NOT EXISTS (
           -- A soft-deleted todo still occupies its unique (plan_id, entry_id) slot.
-          SELECT 1 FROM todo t WHERE t.plan_id = p.root_id AND t.entry_id = e.root_id
+          SELECT 1 FROM todo t WHERE t.owner_id = ${owner} AND t.plan_id = p.root_id AND t.entry_id = e.root_id
         )
     ) AS needs_todos
     FROM plan p
-    WHERE p.use_yn = 'Y' AND (
+    WHERE p.owner_id = ${owner} AND p.use_yn = 'Y' AND (
       (p.period_kind = 'weekly' AND p.starts_at = ${weeklyStart}) OR
       (p.period_kind = 'monthly' AND p.starts_at = ${monthlyStart})
     )
@@ -163,9 +165,9 @@ export async function ensureCurrentPlans(sql: SqlClient, now: Date): Promise<{ w
     const row = current.find((plan) => plan.period_kind === kind);
     if (row && !row.needs_todos) return serializePlan(row);
 
-    const plan = row ? serializePlan(row) : await ensurePeriodPlan(sql, kind, instant);
+    const plan = row ? serializePlan(row) : await ensurePeriodPlan(sql, owner, kind, instant);
     // After plan creation or a concurrent win, catch registrations added since the initial snapshot.
-    await generateTodos(sql, plan.root_id);
+    await generateTodos(sql, owner, plan.root_id);
     return plan;
   }
 
@@ -176,13 +178,13 @@ export async function ensureCurrentPlans(sql: SqlClient, now: Date): Promise<{ w
   return { weekly, monthly };
 }
 
-export async function createEventPlan(sql: SqlClient, input: EventPlanInput): Promise<Plan> {
+export async function createEventPlan(sql: SqlClient, owner: OwnerId, input: EventPlanInput): Promise<Plan> {
   const plan = validatePlanFields(input);
   const { starts_at, ends_at } = validatePlanDates(input.starts_at, input.ends_at);
   const [row] = await sql`
     WITH n AS (SELECT nextval(pg_get_serial_sequence('plan', 'id')) AS id)
-    INSERT INTO plan (id, root_id, period_kind, title, starts_at, ends_at, priority, success_criteria, expected_minutes)
-    SELECT n.id, n.id, 'event', ${plan.title}, ${starts_at}, ${ends_at},
+    INSERT INTO plan (owner_id, id, root_id, period_kind, title, starts_at, ends_at, priority, success_criteria, expected_minutes)
+    SELECT ${owner}, n.id, n.id, 'event', ${plan.title}, ${starts_at}, ${ends_at},
            ${plan.priority}, ${plan.success_criteria}, ${plan.expected_minutes}
     FROM n
     RETURNING *
@@ -191,12 +193,12 @@ export async function createEventPlan(sql: SqlClient, input: EventPlanInput): Pr
 }
 
 export async function editPlan(
-  sql: SqlClient, rootId: string, expectedVersionId: string, input: PlanEditInput,
+  sql: SqlClient, owner: OwnerId, rootId: string, expectedVersionId: string, input: PlanEditInput,
 ): Promise<PlanEditResult> {
   const root = validateId(rootId, "root_id");
   const version = validateId(expectedVersionId, "id");
   const plan = validatePlanFields(input);
-  const current = await getPlan(sql, root);
+  const current = await getPlan(sql, owner, root);
   if (!current || current.id !== version) return { conflict: true };
   if (current.period_kind === "daily") {
     throw new ValidationError("plan_id", "A confirmed daily plan cannot be edited.");
@@ -219,17 +221,17 @@ export async function editPlan(
     tx`
       WITH retired AS (
         UPDATE plan SET use_yn = 'N'
-        WHERE root_id = ${root} AND id = ${version} AND use_yn = 'Y'
+        WHERE owner_id = ${owner} AND root_id = ${root} AND id = ${version} AND use_yn = 'Y'
         RETURNING id
       )
       SELECT set_config('pds.plan_retired', (SELECT count(*)::text FROM retired), true)
     `,
     tx`
-      INSERT INTO plan (root_id, period_kind, title, starts_at, ends_at, priority, success_criteria, expected_minutes)
-      SELECT ${root}, ${current.period_kind}, ${plan.title}, ${starts_at}, ${ends_at}, ${plan.priority},
+      INSERT INTO plan (owner_id, root_id, period_kind, title, starts_at, ends_at, priority, success_criteria, expected_minutes)
+      SELECT ${owner}, ${root}, ${current.period_kind}, ${plan.title}, ${starts_at}, ${ends_at}, ${plan.priority},
              ${plan.success_criteria}, ${plan.expected_minutes}
       WHERE current_setting('pds.plan_retired', true) = '1'
-        AND NOT EXISTS (SELECT 1 FROM plan WHERE root_id = ${root} AND use_yn = 'Y')
+        AND NOT EXISTS (SELECT 1 FROM plan WHERE owner_id = ${owner} AND root_id = ${root} AND use_yn = 'Y')
       RETURNING id
     `,
   ]);
@@ -237,26 +239,26 @@ export async function editPlan(
   return row ? { id: row.id } : { conflict: true };
 }
 
-export async function getPlan(sql: SqlClient, rootId: string): Promise<Plan | null> {
+export async function getPlan(sql: SqlClient, owner: OwnerId, rootId: string): Promise<Plan | null> {
   const root = validateId(rootId, "root_id");
-  const [row] = await sql`SELECT * FROM plan WHERE root_id = ${root} AND use_yn = 'Y'` as PlanRow[];
+  const [row] = await sql`SELECT * FROM plan WHERE owner_id = ${owner} AND root_id = ${root} AND use_yn = 'Y'` as PlanRow[];
   return row ? serializePlan(row) : null;
 }
 
-export async function getPlanHistory(sql: SqlClient, rootId: string): Promise<Plan[]> {
+export async function getPlanHistory(sql: SqlClient, owner: OwnerId, rootId: string): Promise<Plan[]> {
   const root = validateId(rootId, "root_id");
-  const rows = await sql`SELECT * FROM plan WHERE root_id = ${root} ORDER BY id` as PlanRow[];
+  const rows = await sql`SELECT * FROM plan WHERE owner_id = ${owner} AND root_id = ${root} ORDER BY id` as PlanRow[];
   return rows.map(serializePlan);
 }
 
 export async function listPlans(
-  sql: SqlClient, filters: { kind?: PlanKind; endedBefore?: Date } = {},
+  sql: SqlClient, owner: OwnerId, filters: { kind?: PlanKind; endedBefore?: Date } = {},
 ): Promise<Plan[]> {
   const kind = filters.kind === undefined ? null : validatePlanKind(filters.kind);
   const endedBefore = filters.endedBefore === undefined ? null : validateDate(filters.endedBefore, "endedBefore");
   const rows = await sql`
     SELECT * FROM plan
-    WHERE use_yn = 'Y'
+    WHERE owner_id = ${owner} AND use_yn = 'Y'
       AND (${kind}::text IS NULL OR period_kind = ${kind})
       AND (${endedBefore}::timestamptz IS NULL OR ends_at < ${endedBefore})
     ORDER BY starts_at DESC, id

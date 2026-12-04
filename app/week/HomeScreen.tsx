@@ -13,12 +13,12 @@ import { modeOnPop, shouldRefreshOnSwitch, switchTo, type Mode } from "../../lib
 import { Shell } from "../components/Shell";
 import { JobsContext } from "../components/CharacterFace";
 import type { JobRow } from "../../lib/ui/jobs";
-import { NOTICE } from "../../lib/ui/week-ui";
 import type { RegistrationData } from "../register/types";
 import { allCharacterColors } from "../../lib/ui/summary-chart";
 import { draftProblem, entriesOf, ownersOf } from "../../lib/ui/edit-model";
 import { finishStopwatch, toggleStopwatch, type Stopwatch } from "../../lib/ui/exec";
 import { Spinner } from "../components/Spinner";
+import { SignOutButton } from "../auth/SignOutButton";
 import { DayPanel, useDayPlanner, type DayLoad } from "./DayPanel";
 import { loadDayAction } from "./day-actions";
 import { loadRetroBellAction } from "./retro-actions";
@@ -32,7 +32,7 @@ import type { WeekData } from "./types";
 const TOAST_MS = 3000;
 
 // One screen, two modes. Nothing is sent until `반영`; every change waits in the draft.
-export function HomeScreen({ week, reg, catalog, icons, jobs, edit: editProp, day: dayProp = false }: { week: WeekData; reg: RegistrationData; catalog: CatalogRow[]; icons: Record<string, string>; jobs: JobRow[]; edit: boolean; day?: boolean }) {
+export function HomeScreen({ owner, week, reg, catalog, icons, jobs, edit: editProp, day: dayProp = false }: { owner: string; week: WeekData; reg: RegistrationData; catalog: CatalogRow[]; icons: Record<string, string>; jobs: JobRow[]; edit: boolean; day?: boolean }) {
   const router = useRouter();
   // The mode is client state: the URL only gives its first value (and follows back/forward).
   const [mode, setMode] = useState<Mode>(editProp ? "edit" : "view");
@@ -86,7 +86,7 @@ export function HomeScreen({ week, reg, catalog, icons, jobs, edit: editProp, da
     setMode(next);
     if (shouldRefreshOnSwitch(mode, next)) router.refresh(); // background: the screen has already switched
   };
-  const { draft, setDraft, restored } = useDraft();
+  const { draft, setDraft, restored } = useDraft(owner);
   // The baseline also knows today's stored plan and its saved reasons (for the `pick.miss` changes).
   const base = useMemo(() => {
     const b = baselineOf(week, reg);
@@ -249,7 +249,7 @@ export function HomeScreen({ week, reg, catalog, icons, jobs, edit: editProp, da
 
   return (
     <JobsContext.Provider value={jobs}>
-    <Shell wide notice={NOTICE} mode={mode} onMode={go} retro={{ dot: !!bell?.undecided, onOpen: openRetro }}>
+    <Shell wide mode={mode} onMode={go} retro={{ dot: !!bell?.undecided, onOpen: openRetro }} accountControl={<SignOutButton />}>
       {staleNote > 0 && (
         <p className="pd-banner" role="status">지난 날짜의 체크 {staleNote}개는 버렸습니다. <button type="button" className="pd-link2" onClick={() => setStaleNote(0)}>확인</button></p>
       )}

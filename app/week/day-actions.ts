@@ -25,19 +25,19 @@ function loadItems(): { items: DopingItem[] | null; itemsProblem: string | null 
 
 // Only the day screen asks for this (the home gets no extra round trip): the doping table and today's stored plan.
 export async function loadDayAction(): Promise<WeekActionResult<{ items: DopingItem[] | null; itemsProblem: string | null; stored: DayPlanDetail | null; today: string }>> {
-  return withRegistrationResult(async () => {
+  return withRegistrationResult(async (owner) => {
     const today = todaySeoul(new Date());
-    return { ok: true, ...loadItems(), stored: await getDayPlan(connectDatabase(), today), today };
+    return { ok: true, ...loadItems(), stored: await getDayPlan(connectDatabase(), owner, today), today };
   });
 }
 
 // One click, once: the server takes minutes, doping and title from the database. Either way the answer is the STORED plan.
 export async function confirmDayPlanAction(raw: unknown): Promise<WeekActionResult<{ stored: DayPlanDetail; alreadyConfirmed: boolean }>> {
-  return withRegistrationResult(async () => {
+  return withRegistrationResult(async (owner) => {
     const sql = connectDatabase();
     const now = new Date();
-    const result = await confirmDayPlan(sql, toConfirmInput(raw), now);
-    const stored = await getDayPlan(sql, todaySeoul(now));
+    const result = await confirmDayPlan(sql, owner, toConfirmInput(raw), now);
+    const stored = await getDayPlan(sql, owner, todaySeoul(now));
     if (!stored) throw new Error("the confirmed plan is missing");
     revalidatePath("/");
     return { ok: true, stored, alreadyConfirmed: !!result.alreadyConfirmed };
@@ -45,11 +45,11 @@ export async function confirmDayPlanAction(raw: unknown): Promise<WeekActionResu
 }
 
 export async function reviseDayPlanAction(raw: unknown): Promise<WeekActionResult<{ stored: DayPlanDetail; conflict: boolean }>> {
-  return withRegistrationResult(async () => {
+  return withRegistrationResult(async (owner) => {
     const sql = connectDatabase();
     const now = new Date();
-    const result = await reviseDayPlan(sql, toReviseInput(raw), now);
-    const stored = await getDayPlan(sql, todaySeoul(now));
+    const result = await reviseDayPlan(sql, owner, toReviseInput(raw), now);
+    const stored = await getDayPlan(sql, owner, todaySeoul(now));
     if (!stored) throw new ValidationError("plan_id", "오늘 계획을 다시 열어 주세요.");
     revalidatePath("/");
     return { ok: true, stored, conflict: "conflict" in result };
@@ -57,5 +57,5 @@ export async function reviseDayPlanAction(raw: unknown): Promise<WeekActionResul
 }
 
 export async function loadDayPlanHistoryAction(today: string): Promise<WeekActionResult<{ history: DayPlanDetail[] }>> {
-  return withRegistrationResult(async () => ({ ok: true, history: await getDayPlanHistory(connectDatabase(), today) }));
+  return withRegistrationResult(async (owner) => ({ ok: true, history: await getDayPlanHistory(connectDatabase(), owner, today) }));
 }

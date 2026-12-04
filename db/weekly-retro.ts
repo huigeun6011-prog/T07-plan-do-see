@@ -1,3 +1,4 @@
+import type { OwnerId } from "./owner";
 import type { Change } from "../lib/changes";
 import { todaySeoul } from "../lib/time";
 import { validateClearMinutes, validateDate, validateId, ValidationError } from "../lib/validate";
@@ -68,7 +69,7 @@ const RUN_SUMMARY_SQL = `JOIN LATERAL (
     COALESCE(array_agg(DISTINCT r.miss_reason ORDER BY r.miss_reason)
       FILTER (WHERE r.miss_reason IS NOT NULL), ARRAY[]::text[]) AS reasons
   FROM run_record r
-  WHERE r.todo_id = t.id AND r.use_yn = 'Y' AND r.done
+  WHERE r.todo_id = t.id AND r.owner_id = t.owner_id AND r.use_yn = 'Y' AND r.done
     AND r.run_date >= (p.starts_at AT TIME ZONE 'Asia/Seoul')::date
     AND r.run_date < (p.ends_at AT TIME ZONE 'Asia/Seoul')::date
 ) r ON true`;
@@ -81,7 +82,7 @@ const ACTUAL_PER_UNIT_SQL = "round(r.actual::numeric / NULLIF(r.timed_units, 0))
 const REGISTERED_PER_UNIT_SQL = "CASE WHEN e.id IS NOT NULL THEN e.clear_minutes ELSE round(t.expected_minutes::numeric / t.target_count)::int END";
 const REGISTRATION_DIFF_SQL = `(${ACTUAL_PER_UNIT_SQL} - (${REGISTERED_PER_UNIT_SQL}))`;
 const HAS_DIFF_SQL = `(${TIMED_CLEAR_SQL} AND abs(${REGISTRATION_DIFF_SQL}) >= 1)`;
-const CURRENT_BOSS_MATCH_SQL = `e.root_id = t.entry_id AND e.title = t.title AND e.character_id = t.character_id
+const CURRENT_BOSS_MATCH_SQL = `e.root_id = t.entry_id AND e.owner_id = t.owner_id AND e.title = t.title AND e.character_id = t.character_id
   AND ${CURRENT_WEEKLY_BOSS_SQL}`;
 
 type RetroTodoRecord = Omit<WeekRetroTodo, "actualMinutes" | "diffMinutes" | "exactMs" | "status"> & {
@@ -117,7 +118,7 @@ type MonthlyTodoRecord = Pick<RetroTodoRecord,
   "unitsDone" | "unitsTarget" | "missReason" | "done" | "blocked" | "expectedMinutes" | "actualMinutes" | "diffMinutes"
 >;
 
-async function getMonthlyRetroRows(sql: SqlClient, week: Retro["plan"], now: Date): Promise<WeekRetroTodo[]> {
+async function getMonthlyRetroRows(sql: SqlClient, owner: OwnerId, week: Retro["plan"], now: Date): Promise<WeekRetroTodo[]> {
   const firstDay = todaySeoul(new Date(week.starts_at));
   const nextDay = todaySeoul(new Date(week.ends_at));
   const rows = await sql.query(`
@@ -125,7 +126,7 @@ async function getMonthlyRetroRows(sql: SqlClient, week: Retro["plan"], now: Dat
       SELECT m.root_id, (m.starts_at AT TIME ZONE 'Asia/Seoul')::date AS first_day,
         (m.ends_at AT TIME ZONE 'Asia/Seoul')::date AS next_day
       FROM plan m
-      WHERE m.use_yn = 'Y' AND m.period_kind = 'monthly' AND m.starts_at < $1 AND m.ends_at > $2
+      WHERE m.owner_id = $6 AND m.use_yn = 'Y' AND m.period_kind = 'monthly' AND m.starts_at < $1 AND m.ends_at > $2
     )
     SELECT t.id AS "todoId", t.entry_id AS "entryId", t.character_id AS "characterId",
       c.name AS "characterName", c.color AS "characterColor", (${BOSS_SQL}) AS "isBoss",
@@ -133,8 +134,8 @@ async function getMonthlyRetroRows(sql: SqlClient, week: Retro["plan"], now: Dat
       t.expected_minutes AS "expectedMinutes", r.actual AS "actualMinutes", ${COMPARABLE_DIFF_SQL} AS "diffMinutes",
       r.done_units >= t.target_count AS done,
       (r.done_units < t.target_count AND closes.in_week) AS blocked
-    FROM months m JOIN todo t ON t.plan_id = m.root_id AND t.use_yn = 'Y' AND t.character_id IS NOT NULL
-    JOIN game_character c ON c.id = t.character_id
+    FROM months m JOIN todo t ON t.plan_id = m.root_id AND t.owner_id = $6 AND t.use_yn = 'Y' AND t.character_id IS NOT NULL
+    JOIN game_character c ON c.id = t.character_id AND c.owner_id = t.owner_id
     CROSS JOIN LATERAL (
       SELECT (m.next_day - 1 >= $3::date AND m.next_day - 1 < $4::date
         AND m.next_day <= $5::date) AS in_week
@@ -144,13 +145,13 @@ async function getMonthlyRetroRows(sql: SqlClient, week: Retro["plan"], now: Dat
       SELECT ${RUN_TOTALS_SQL},
         COALESCE(bool_or(r.run_date >= $3::date), false) AS happened_in_week
       FROM run_record r
-      WHERE r.todo_id = t.id AND r.use_yn = 'Y' AND r.done
+      WHERE r.todo_id = t.id AND r.owner_id = t.owner_id AND r.use_yn = 'Y' AND r.done
         AND r.run_date >= m.first_day AND r.run_date < LEAST(m.next_day, $4::date)
     ) r
     -- Month-end misses belong only to the week containing this plan's last Seoul date.
     WHERE r.happened_in_week OR (closes.in_week AND r.done_units < t.target_count)
     ORDER BY c.sort_order, t.character_id, t.id
-  `, [week.ends_at, week.starts_at, firstDay, nextDay, todaySeoul(now)]) as MonthlyTodoRecord[];
+  `, [week.ends_at, week.starts_at, firstDay, nextDay, todaySeoul(now), owner]) as MonthlyTodoRecord[];
   return rows.map((row) => presentTodo({
     ...row, periodKind: "monthly", targetCount: row.unitsTarget, completed: row.done,
     entryVersionId: null,
@@ -159,11 +160,11 @@ async function getMonthlyRetroRows(sql: SqlClient, week: Retro["plan"], now: Dat
   }));
 }
 
-export async function getWeeklyRetro(sql: SqlClient, planId: string, now: Date): Promise<WeeklyRetro | null> {
-  const retro = await getRetro(sql, planId, now);
+export async function getWeeklyRetro(sql: SqlClient, owner: OwnerId, planId: string, now: Date): Promise<WeeklyRetro | null> {
+  const retro = await getRetro(sql, owner, planId, now);
   if (!retro || retro.plan.period_kind !== "weekly") return null;
   const [[header], records, monthly] = await Promise.all([
-    sql`SELECT retro_decision FROM plan WHERE id = ${retro.plan.root_id}`,
+    sql`SELECT retro_decision FROM plan WHERE id = ${retro.plan.root_id} AND owner_id = ${owner}`,
     // The overlay marks delayed clears as late and unfinished rows with a reason as blocked.
     // Keep the generic retro counters for the existing standalone page.
     sql.query(`
@@ -183,15 +184,15 @@ export async function getWeeklyRetro(sql: SqlClient, planId: string, now: Date):
           AS "canUpdateRegistration",
         t.is_done AS done, COALESCE(${COMPARABLE_SQL} AND r.actual > t.expected_minutes, false) AS late,
         (NOT t.is_done AND t.blocked) AS blocked
-      FROM plan p JOIN todo_state t ON t.plan_id = p.root_id
-      LEFT JOIN game_character c ON c.id = t.character_id
+      FROM plan p JOIN todo_state t ON t.plan_id = p.root_id AND t.owner_id = p.owner_id
+      LEFT JOIN game_character c ON c.id = t.character_id AND c.owner_id = t.owner_id
       LEFT JOIN entry e ON ${CURRENT_BOSS_MATCH_SQL} AND ${BOSS_SQL}
-      LEFT JOIN game_character active_owner ON active_owner.id = e.character_id AND active_owner.use_yn = 'Y'
+      LEFT JOIN game_character active_owner ON active_owner.id = e.character_id AND active_owner.owner_id = e.owner_id AND active_owner.use_yn = 'Y'
       ${RUN_SUMMARY_SQL}
-      WHERE p.root_id = $1 AND p.use_yn = 'Y' AND p.period_kind = 'weekly'
+      WHERE p.owner_id = $2 AND p.root_id = $1 AND p.use_yn = 'Y' AND p.period_kind = 'weekly'
       ORDER BY c.sort_order, t.character_id, t.id
-    `, [planId]) as Promise<RetroTodoRecord[]>,
-    getMonthlyRetroRows(sql, retro.plan, now),
+    `, [planId, owner]) as Promise<RetroTodoRecord[]>,
+    getMonthlyRetroRows(sql, owner, retro.plan, now),
   ]);
 
   const weekly = records.map(presentTodo);
@@ -207,7 +208,7 @@ export async function getWeeklyRetro(sql: SqlClient, planId: string, now: Date):
 }
 
 async function findClosedWeekRetro(
-  sql: SqlClient, now: Date, onlyPendingWithDifference: boolean,
+  sql: SqlClient, owner: OwnerId, now: Date, onlyPendingWithDifference: boolean,
 ): Promise<LatestClosedWeekRetro | null> {
   const instant = validateDate(now, "now");
   const pendingFilter = onlyPendingWithDifference ? `
@@ -215,44 +216,44 @@ async function findClosedWeekRetro(
       SELECT 1 FROM todo t
       LEFT JOIN entry e ON ${CURRENT_BOSS_MATCH_SQL}
       ${RUN_SUMMARY_SQL}
-      WHERE t.plan_id = p.root_id AND t.use_yn = 'Y' AND ${BOSS_SQL} AND ${HAS_DIFF_SQL}
+      WHERE t.plan_id = p.root_id AND t.owner_id = p.owner_id AND t.use_yn = 'Y' AND ${BOSS_SQL} AND ${HAS_DIFF_SQL}
     )
   ` : "";
   const [row] = await sql.query(`
     SELECT p.root_id AS "planId", original.retro_decision IS NULL AS undecided
-    FROM plan p JOIN plan original ON original.id = p.root_id
-    WHERE p.use_yn = 'Y' AND p.period_kind = 'weekly' AND p.ends_at <= $1
+    FROM plan p JOIN plan original ON original.id = p.root_id AND original.owner_id = p.owner_id
+    WHERE p.owner_id = $2 AND p.use_yn = 'Y' AND p.period_kind = 'weekly' AND p.ends_at <= $1
     ${pendingFilter}
     ORDER BY p.ends_at DESC, p.id DESC
     LIMIT 1
-  `, [instant]);
+  `, [instant, owner]);
   return (row ?? null) as LatestClosedWeekRetro | null;
 }
 
-export function getLatestClosedWeekRetro(sql: SqlClient, now: Date): Promise<LatestClosedWeekRetro | null> {
-  return findClosedWeekRetro(sql, now, false);
+export function getLatestClosedWeekRetro(sql: SqlClient, owner: OwnerId, now: Date): Promise<LatestClosedWeekRetro | null> {
+  return findClosedWeekRetro(sql, owner, now, false);
 }
 
-export async function getPendingWeekRetro(sql: SqlClient, now: Date): Promise<WeeklyRetro | null> {
-  const pending = await findClosedWeekRetro(sql, now, true);
-  const retro = pending ? await getWeeklyRetro(sql, pending.planId, now) : null;
+export async function getPendingWeekRetro(sql: SqlClient, owner: OwnerId, now: Date): Promise<WeeklyRetro | null> {
+  const pending = await findClosedWeekRetro(sql, owner, now, true);
+  const retro = pending ? await getWeeklyRetro(sql, owner, pending.planId, now) : null;
   return retro && !retro.decision && retro.rows.some((todo) => todo.registrationDiffMinutes !== null && Math.abs(todo.registrationDiffMinutes) >= 1)
     ? retro : null;
 }
 
 // Decisions are stored on the source root and can be shown on its immediately following weekly plan.
-export async function getWeekRetroImprovement(sql: SqlClient, nextPlanId: string): Promise<WeekRetroDecision | null> {
+export async function getWeekRetroImprovement(sql: SqlClient, owner: OwnerId, nextPlanId: string): Promise<WeekRetroDecision | null> {
   const root = validateId(nextPlanId, "plan_id");
   const [row] = await sql`
     SELECT original.retro_decision FROM plan next
-    JOIN plan source ON source.ends_at = next.starts_at AND source.period_kind = 'weekly' AND source.use_yn = 'Y'
-    JOIN plan original ON original.id = source.root_id
-    WHERE next.root_id = ${root} AND next.use_yn = 'Y' AND next.period_kind = 'weekly'
+    JOIN plan source ON source.ends_at = next.starts_at AND source.owner_id = next.owner_id AND source.period_kind = 'weekly' AND source.use_yn = 'Y'
+    JOIN plan original ON original.id = source.root_id AND original.owner_id = source.owner_id
+    WHERE next.owner_id = ${owner} AND next.root_id = ${root} AND next.use_yn = 'Y' AND next.period_kind = 'weekly'
   `;
   return (row?.retro_decision ?? null) as WeekRetroDecision | null;
 }
 
-export async function decideWeekRetro(sql: SqlClient, planId: string, changes: DecisionChange[], now: Date): Promise<boolean> {
+export async function decideWeekRetro(sql: SqlClient, owner: OwnerId, planId: string, changes: DecisionChange[], now: Date): Promise<boolean> {
   const root = validateId(planId, "plan_id", RETRO_TEXT.closedPlan);
   const instant = validateDate(now, "now");
   if (!Array.isArray(changes)) throw new ValidationError("changes", RETRO_TEXT.invalidChanges);
@@ -267,25 +268,25 @@ export async function decideWeekRetro(sql: SqlClient, planId: string, changes: D
 
   // Lock the original plan row first. The next statement observes the winning decision after a concurrent click.
   const [, [result]] = await sql.transaction((tx) => [
-    tx`SELECT id FROM plan WHERE id = ${root} FOR UPDATE`,
+    tx`SELECT id FROM plan WHERE id = ${root} AND owner_id = ${owner} FOR UPDATE`,
     tx`
       WITH source AS (
         SELECT p.*, original.retro_decision AS saved_decision
-        FROM plan p JOIN plan original ON original.id = p.root_id
-        WHERE p.root_id = ${root} AND p.use_yn = 'Y' AND p.period_kind = 'weekly' AND p.ends_at <= ${instant}
+        FROM plan p JOIN plan original ON original.id = p.root_id AND original.owner_id = p.owner_id
+        WHERE p.owner_id = ${owner} AND p.root_id = ${root} AND p.use_yn = 'Y' AND p.period_kind = 'weekly' AND p.ends_at <= ${instant}
       ), locked AS MATERIALIZED (
-        SELECT e.id, e.root_id, e.clear_minutes, e.title, e.character_id, e.use_yn, e.period_kind, e.tags,
+        SELECT e.id, e.owner_id, e.root_id, e.clear_minutes, e.title, e.character_id, e.use_yn, e.period_kind, e.tags,
           wanted.minutes, e.id = wanted."entryVersionId" AS version_matches
         FROM jsonb_to_recordset(${JSON.stringify(requested)}::jsonb)
           AS wanted("entryId" bigint, "entryVersionId" bigint, minutes int)
-        JOIN entry e ON e.root_id = wanted."entryId" AND e.use_yn = 'Y'
+        JOIN entry e ON e.root_id = wanted."entryId" AND e.owner_id = ${owner} AND e.use_yn = 'Y'
         WHERE EXISTS (SELECT 1 FROM source WHERE saved_decision IS NULL)
         ORDER BY e.id FOR UPDATE OF e
       ), selected AS MATERIALIZED (
         SELECT e.id, e.root_id, e.clear_minutes, t.title, e.minutes
-        FROM source p JOIN todo t ON t.plan_id = p.root_id AND t.use_yn = 'Y'
+        FROM source p JOIN todo t ON t.plan_id = p.root_id AND t.owner_id = ${owner} AND t.use_yn = 'Y'
         JOIN locked e ON ${tx.unsafe(CURRENT_BOSS_MATCH_SQL)} AND e.version_matches
-        JOIN game_character c ON c.id = e.character_id AND c.use_yn = 'Y'
+        JOIN game_character c ON c.id = e.character_id AND c.owner_id = ${owner} AND c.use_yn = 'Y'
         ${tx.unsafe(RUN_SUMMARY_SQL)}
         WHERE p.saved_decision IS NULL AND ${tx.unsafe(BOSS_SQL)} AND ${tx.unsafe(HAS_DIFF_SQL)}
       ), marked AS (
@@ -295,13 +296,13 @@ export async function decideWeekRetro(sql: SqlClient, planId: string, changes: D
             'entryId', root_id::text, 'title', title, 'previousMinutes', clear_minutes, 'minutes', minutes
           ) ORDER BY root_id) FROM selected), '[]'::jsonb)
         )
-        WHERE p.id = ${root} AND p.retro_decision IS NULL AND EXISTS (SELECT 1 FROM source)
+        WHERE p.id = ${root} AND p.owner_id = ${owner} AND p.retro_decision IS NULL AND EXISTS (SELECT 1 FROM source)
           AND (SELECT count(*) FROM locked WHERE version_matches) = ${requested.length}
           AND (SELECT count(*) FROM selected) = ${requested.length}
         RETURNING id
       ), retired AS (
         UPDATE entry e SET use_yn = 'N'
-        FROM selected s, marked WHERE e.id = s.id AND s.clear_minutes IS DISTINCT FROM s.minutes
+        FROM selected s, marked WHERE e.owner_id = ${owner} AND e.id = s.id AND s.clear_minutes IS DISTINCT FROM s.minutes
         RETURNING e.id, s.minutes
       )
       SELECT EXISTS (SELECT 1 FROM source) AS eligible,
@@ -311,31 +312,32 @@ export async function decideWeekRetro(sql: SqlClient, planId: string, changes: D
         set_config('pds.retro_entries', COALESCE((SELECT jsonb_agg(retired)::text FROM retired), '[]'), true)
     `,
     tx`
-      INSERT INTO entry (root_id, character_id, title, period_kind, clear_minutes,
+      INSERT INTO entry (owner_id, root_id, character_id, title, period_kind, clear_minutes,
                          reward_meso, party_size, doping, memo, target_count, tags, sort_order)
-      SELECT e.root_id, e.character_id, e.title, e.period_kind, picked.minutes,
+      SELECT e.owner_id, e.root_id, e.character_id, e.title, e.period_kind, picked.minutes,
         e.reward_meso, e.party_size, e.doping, e.memo, e.target_count, e.tags, e.sort_order
       FROM jsonb_to_recordset(current_setting('pds.retro_entries')::jsonb) AS picked(id bigint, minutes int)
-      JOIN entry e ON e.id = picked.id
+      JOIN entry e ON e.id = picked.id AND e.owner_id = ${owner}
     `,
     tx`
       SELECT t.id FROM todo t
-      JOIN plan p ON p.root_id = t.plan_id AND p.use_yn = 'Y' AND p.period_kind = 'weekly'
-      JOIN entry old ON old.root_id = t.entry_id
+      JOIN plan p ON p.root_id = t.plan_id AND p.owner_id = ${owner} AND p.use_yn = 'Y' AND p.period_kind = 'weekly'
+      JOIN entry old ON old.root_id = t.entry_id AND old.owner_id = ${owner}
       JOIN jsonb_to_recordset(current_setting('pds.retro_entries')::jsonb) AS picked(id bigint, minutes int)
         ON picked.id = old.id
-      WHERE p.starts_at <= ${instant} AND p.ends_at > ${instant} AND t.use_yn = 'Y'
+      WHERE t.owner_id = ${owner} AND p.starts_at <= ${instant} AND p.ends_at > ${instant} AND t.use_yn = 'Y'
       ORDER BY t.id FOR UPDATE OF t
     `,
     tx`
       UPDATE todo t SET expected_minutes = e.clear_minutes * t.target_count, entry_version_id = e.id
-      FROM plan p, entry e JOIN entry old ON old.root_id = e.root_id
+      FROM plan p, entry e JOIN entry old ON old.root_id = e.root_id AND old.owner_id = ${owner}
       JOIN jsonb_to_recordset(current_setting('pds.retro_entries')::jsonb) AS picked(id bigint, minutes int)
         ON picked.id = old.id
-      WHERE t.plan_id = p.root_id AND p.use_yn = 'Y' AND p.period_kind = 'weekly'
+      WHERE t.owner_id = ${owner} AND p.owner_id = ${owner} AND e.owner_id = ${owner}
+        AND t.plan_id = p.root_id AND p.use_yn = 'Y' AND p.period_kind = 'weekly'
         AND p.starts_at <= ${instant} AND p.ends_at > ${instant}
         AND t.entry_id = e.root_id AND e.use_yn = 'Y' AND t.use_yn = 'Y'
-        AND NOT EXISTS (SELECT 1 FROM run_record r WHERE r.todo_id = t.id AND r.use_yn = 'Y')
+        AND NOT EXISTS (SELECT 1 FROM run_record r WHERE r.todo_id = t.id AND r.owner_id = t.owner_id AND r.use_yn = 'Y')
     `,
   ], { isolationLevel: "ReadCommitted" });
 

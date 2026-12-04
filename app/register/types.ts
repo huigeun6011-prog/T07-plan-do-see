@@ -8,6 +8,7 @@ export type { EntryInput, PeriodKind } from "../../lib/validate";
 
 export type RegistrationActionFailure = {
   ok: false;
+  code?: "unauthenticated";
   field?: string;
   message: string;
   errors?: EntryLineError[];

@@ -1,0 +1,62 @@
+.pd-auth {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+}
+
+.pd-auth-card {
+  box-sizing: border-box;
+  width: min(100%, 360px);
+  border-radius: 0;
+}
+
+.pd-auth-card h1 {
+  margin: 0;
+  font-size: 1.4rem;
+}
+
+.pd-auth-form, .pd-auth-form label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pd-auth-form label + label {
+  margin-top: 4px;
+}
+
+.pd-auth-card input, .pd-auth-card button {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--tile);
+  color: var(--fg);
+  font: inherit;
+}
+
+.pd-auth-card .pd-auth-primary {
+  background: var(--done);
+  color: var(--donefg);
+}
+
+.pd-auth-card button:disabled, .pd-signout button:disabled {
+  cursor: wait;
+  opacity: .65;
+}
+
+.pd-signout {
+  position: relative;
+  white-space: nowrap;
+}
+
+.pd-signout p {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  padding: 8px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}

@@ -1,3 +1,4 @@
+import type { OwnerId } from "./owner";
 import type { NeonQueryFunctionInTransaction } from "@neondatabase/serverless";
 import type { SqlClient } from "./client";
 import { entryKind, MAX_WEEKLY_BOSSES_PER_CHARACTER } from "../lib/limits";
@@ -32,27 +33,39 @@ export function bossLimitError(remaining?: number): ValidationError {
   return new ValidationError("boss_limit", `보스는 캐릭터당 최대 ${MAX_WEEKLY_BOSSES_PER_CHARACTER}개입니다${slots}.`);
 }
 
-export function lockBossCharacters(tx: NeonQueryFunctionInTransaction<false, false>, ids: string[]) {
+export function lockBossCharacters(tx: NeonQueryFunctionInTransaction<false, false>, owner: OwnerId, ids: string[]) {
   // Use negative character IDs as lock keys. A batch always locks in numeric order.
   return tx`
     SELECT pg_advisory_xact_lock(-id)
-    FROM (SELECT DISTINCT id FROM unnest(${ids}::bigint[]) AS character_ids(id) ORDER BY id) ordered
+    FROM (
+      SELECT id FROM game_character WHERE owner_id = ${owner} AND id = ANY(${ids}::bigint[]) ORDER BY id
+    ) ordered
   `;
 }
 
 export const BOSS_OVERFLOW_SQL = `
   SELECT GREATEST($2::int - count(e.id)::int, 0) AS remaining
   FROM jsonb_to_recordset($1::jsonb) AS request(character_id bigint, requested int)
-  LEFT JOIN entry e ON e.character_id = request.character_id AND (${CURRENT_WEEKLY_BOSS_SQL})
+  JOIN game_character c ON c.id = request.character_id AND c.owner_id = $3
+  LEFT JOIN entry e ON e.character_id = c.id AND e.owner_id = $3 AND (${CURRENT_WEEKLY_BOSS_SQL})
   GROUP BY request.character_id, request.requested
   HAVING count(e.id) + request.requested > $2::int
   ORDER BY remaining ASC
   LIMIT 1
 `;
 
-export async function checkBossSlots(sql: SqlClient, requests: BossSlotRequest[]): Promise<void> {
-  const [overflow] = await sql.query(BOSS_OVERFLOW_SQL, [
-    JSON.stringify(requests), MAX_WEEKLY_BOSSES_PER_CHARACTER,
-  ]) as { remaining: number }[];
-  if (overflow) throw bossLimitError(overflow.remaining);
+export async function checkBossSlots(sql: SqlClient, owner: OwnerId, requests: BossSlotRequest[]): Promise<void> {
+  const [result] = await sql.query(`
+    WITH overflow AS (${BOSS_OVERFLOW_SQL})
+    SELECT (SELECT remaining FROM overflow) AS remaining, NOT EXISTS (
+      SELECT 1 FROM jsonb_to_recordset($1::jsonb) AS request(character_id bigint)
+      WHERE NOT EXISTS (
+        SELECT 1 FROM game_character c WHERE c.id = request.character_id AND c.owner_id = $3 AND c.use_yn = 'Y'
+      )
+    ) AS active
+  `, [
+    JSON.stringify(requests), MAX_WEEKLY_BOSSES_PER_CHARACTER, owner,
+  ]) as { remaining: number | null; active: boolean }[];
+  if (!result.active) throw new ValidationError("character_id", "Choose an existing character.");
+  if (result.remaining !== null) throw bossLimitError(result.remaining);
 }

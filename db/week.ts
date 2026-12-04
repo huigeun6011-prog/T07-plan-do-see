@@ -1,3 +1,4 @@
+import type { OwnerId } from "./owner";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SqlClient } from "./client";
@@ -75,8 +76,8 @@ function runInfo(rows: WeekRunRow[], today: string): Map<string, WeekRunInfo> {
   return byTodo;
 }
 
-export async function loadWeek(sql: SqlClient, now: Date): Promise<WeekData> {
-  const { weekly, monthly } = await ensureCurrentPlans(sql, now);
+export async function loadWeek(sql: SqlClient, owner: OwnerId, now: Date): Promise<WeekData> {
+  const { weekly, monthly } = await ensureCurrentPlans(sql, owner, now);
   const today = todaySeoul(now);
   const plans = [weekly.root_id, monthly.root_id];
   // Read todo_state and individual runs from the same snapshot.
@@ -89,26 +90,26 @@ export async function loadWeek(sql: SqlClient, now: Date): Promise<WeekData> {
         current_entry.doping AS doping,
         t.note AS memo
       FROM todo_state t
-      JOIN game_character c ON c.id = t.character_id AND c.use_yn = 'Y'
-      LEFT JOIN entry current_entry ON current_entry.root_id = t.entry_id AND current_entry.use_yn = 'Y'
-      LEFT JOIN entry original_entry ON original_entry.id = t.entry_id
+      JOIN game_character c ON c.id = t.character_id AND c.use_yn = 'Y' AND c.owner_id = ${owner}
+      LEFT JOIN entry current_entry ON current_entry.root_id = t.entry_id AND current_entry.use_yn = 'Y' AND current_entry.owner_id = ${owner}
+      LEFT JOIN entry original_entry ON original_entry.id = t.entry_id AND original_entry.owner_id = ${owner}
       LEFT JOIN LATERAL (
         SELECT e.party_size, e.reward_meso FROM entry e
-        WHERE e.id = t.entry_version_id OR (
+        WHERE e.owner_id = ${owner} AND (e.id = t.entry_version_id OR (
           t.entry_version_id IS NULL AND e.root_id = t.entry_id AND e.created_at <= t.created_at
-        )
+        ))
         ORDER BY e.id DESC LIMIT 1
       ) saved_entry ON true
-      WHERE t.plan_id = ANY(${plans}::bigint[])
+      WHERE t.owner_id = ${owner} AND t.plan_id = ANY(${plans}::bigint[])
       ORDER BY c.sort_order ASC NULLS LAST, c.id ASC,
         COALESCE(current_entry.sort_order, original_entry.sort_order, 0) ASC, t.id ASC
     `,
     tx`
       SELECT r.todo_id, r.run_date::text, r.units, r.done, r.actual_minutes
       FROM run_record r JOIN todo t ON t.id = r.todo_id
-      WHERE t.plan_id = ANY(${plans}::bigint[]) AND t.use_yn = 'Y' AND r.use_yn = 'Y'
+      WHERE t.owner_id = ${owner} AND t.plan_id = ANY(${plans}::bigint[]) AND t.use_yn = 'Y' AND r.use_yn = 'Y' AND r.owner_id = ${owner}
         AND EXISTS (
-          SELECT 1 FROM game_character c WHERE c.id = t.character_id AND c.use_yn = 'Y'
+          SELECT 1 FROM game_character c WHERE c.id = t.character_id AND c.use_yn = 'Y' AND c.owner_id = ${owner}
         )
       ORDER BY r.run_date DESC
     `,
@@ -160,6 +161,6 @@ export async function loadWeek(sql: SqlClient, now: Date): Promise<WeekData> {
   return { today, weekly: period(weekly), monthly: period(monthly), totals: weekTotals(rows.map(({ todo }) => todo)), summary };
 }
 
-export async function loadWeekSummary(sql: SqlClient, now: Date): Promise<WeekSummary> {
-  return (await loadWeek(sql, now)).summary;
+export async function loadWeekSummary(sql: SqlClient, owner: OwnerId, now: Date): Promise<WeekSummary> {
+  return (await loadWeek(sql, owner, now)).summary;
 }

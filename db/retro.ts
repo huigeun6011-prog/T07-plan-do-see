@@ -1,3 +1,4 @@
+import type { OwnerId } from "./owner";
 import type { SqlClient } from "./client";
 import { serializePlan, type Plan, type PlanRow } from "./plans";
 import { TODO_SCOPE_PREDICATES } from "./todos";
@@ -46,7 +47,7 @@ type RetroEvidence = {
 };
 
 export async function getRetroEvidence(
-  sql: SqlClient, planRootId: string, scope: keyof typeof DRILL, now: Date,
+  sql: SqlClient, owner: OwnerId, planRootId: string, scope: keyof typeof DRILL, now: Date,
 ): Promise<RetroEvidence[]> {
   const root = validateId(planRootId, "plan_id");
   const instant = validateDate(now, "now");
@@ -57,14 +58,15 @@ export async function getRetroEvidence(
        ARRAY(SELECT DISTINCT reason FROM (
          SELECT t.miss_reason AS reason
          UNION ALL
-         SELECT r.miss_reason FROM run_record r WHERE r.todo_id = t.id AND r.use_yn = 'Y'
+         SELECT r.miss_reason FROM run_record r WHERE r.todo_id = t.id AND r.owner_id = t.owner_id AND r.use_yn = 'Y'
        ) AS reasons WHERE reason IS NOT NULL ORDER BY reason) AS reasons
      FROM todo_state t
-     LEFT JOIN game_character c ON c.id = t.character_id
+     JOIN plan root ON root.id = t.plan_id AND root.owner_id = t.owner_id
+     LEFT JOIN game_character c ON c.id = t.character_id AND c.owner_id = t.owner_id
      CROSS JOIN (SELECT $2::timestamptz AS as_of) AS clock
-     WHERE t.plan_id = $1 AND (${scopes[scope]})
+     WHERE t.owner_id = $3 AND t.plan_id = $1 AND (${scopes[scope]})
      ORDER BY t.due_at, t.id`,
-    [root, instant],
+    [root, instant, owner],
   ) as RetroEvidence[];
 }
 
@@ -82,7 +84,7 @@ export const RETRO_TOTALS_SQL = `
 const DONE_WITHOUT_MINUTES_SQL = `
   count(t.id) FILTER (WHERE ${scopes.done} AND NOT EXISTS (
     SELECT 1 FROM run_record r
-    WHERE r.todo_id = t.id AND r.use_yn = 'Y' AND r.done AND r.actual_minutes IS NOT NULL
+    WHERE r.todo_id = t.id AND r.owner_id = t.owner_id AND r.use_yn = 'Y' AND r.done AND r.actual_minutes IS NOT NULL
   ))::int AS done_without_minutes
 `;
 
@@ -104,43 +106,43 @@ function totals(row: TotalsRow): RetroTotals {
   };
 }
 
-async function refreshWeeklyReasons(sql: SqlClient, root: string, now: Date): Promise<void> {
+async function refreshWeeklyReasons(sql: SqlClient, owner: OwnerId, root: string, now: Date): Promise<void> {
   // Materialize missed todos only once, and backfill late reasons for existing timed runs.
   await sql`
     WITH week AS (
       SELECT root_id, ends_at, (starts_at AT TIME ZONE 'Asia/Seoul')::date AS first_day,
         (ends_at AT TIME ZONE 'Asia/Seoul')::date AS next_day
-      FROM plan WHERE root_id = ${root} AND use_yn = 'Y' AND period_kind = 'weekly'
+      FROM plan WHERE owner_id = ${owner} AND root_id = ${root} AND use_yn = 'Y' AND period_kind = 'weekly'
     ), missed AS (
       UPDATE todo t SET miss_reason = '미완료'
       FROM week p
-      WHERE t.plan_id = p.root_id AND p.ends_at <= ${now} AND t.use_yn = 'Y' AND t.miss_reason IS NULL
+      WHERE t.owner_id = ${owner} AND t.plan_id = p.root_id AND p.ends_at <= ${now} AND t.use_yn = 'Y' AND t.miss_reason IS NULL
         AND COALESCE((
-          SELECT sum(r.units) FROM run_record r WHERE r.todo_id = t.id AND r.done AND r.use_yn = 'Y'
+          SELECT sum(r.units) FROM run_record r WHERE r.todo_id = t.id AND r.owner_id = t.owner_id AND r.done AND r.use_yn = 'Y'
             AND r.run_date >= p.first_day AND r.run_date < p.next_day
         ), 0) < t.target_count
     )
     UPDATE run_record r SET actual_minutes = r.actual_minutes
     FROM todo t JOIN week p ON p.root_id = t.plan_id
-    WHERE r.todo_id = t.id AND t.use_yn = 'Y' AND r.done AND r.use_yn = 'Y'
+    WHERE r.owner_id = ${owner} AND r.todo_id = t.id AND t.owner_id = ${owner} AND t.use_yn = 'Y' AND r.done AND r.use_yn = 'Y'
       AND r.run_date >= p.first_day AND r.run_date < p.next_day AND r.actual_minutes IS NOT NULL
       AND (r.miss_reason IS NULL OR r.miss_reason_auto)
       AND r.miss_reason IS DISTINCT FROM weekly_run_delay(r.actual_minutes, r.units, t.expected_minutes, t.target_count)
   `;
 }
 
-export async function getRetro(sql: SqlClient, planRootId: string, now: Date): Promise<Retro | null> {
+export async function getRetro(sql: SqlClient, owner: OwnerId, planRootId: string, now: Date): Promise<Retro | null> {
   const root = validateId(planRootId, "plan_id");
   const instant = validateDate(now, "now");
-  await refreshWeeklyReasons(sql, root, instant);
+  await refreshWeeklyReasons(sql, owner, root, instant);
   const [row] = await sql.query(
     `SELECT p.*, ${RETRO_TOTALS_SQL}, ${DONE_WITHOUT_MINUTES_SQL}
      FROM plan p
      CROSS JOIN (SELECT $2::timestamptz AS as_of) AS clock
-     LEFT JOIN todo_state t ON t.plan_id = p.root_id
-     WHERE p.root_id = $1 AND p.use_yn = 'Y' AND p.period_kind <> 'daily'
+     LEFT JOIN todo_state t ON t.plan_id = p.root_id AND t.owner_id = p.owner_id
+     WHERE p.owner_id = $3 AND p.root_id = $1 AND p.use_yn = 'Y' AND p.period_kind <> 'daily'
      GROUP BY p.id`,
-    [root, instant],
+    [root, instant, owner],
   ) as (PlanRow & TotalsRow & MissingMinutes)[];
   return row ? { plan: serializePlan(row), ...totals(row), done_without_minutes: row.done_without_minutes, drill: DRILL } : null;
 }
@@ -148,7 +150,7 @@ export async function getRetro(sql: SqlClient, planRootId: string, now: Date): P
 const GROUP_SQL = {
   character: {
     columns: "t.character_id, c.name AS character_name",
-    join: "LEFT JOIN game_character c ON c.id = t.character_id",
+    join: "LEFT JOIN game_character c ON c.id = t.character_id AND c.owner_id = t.owner_id",
     keys: "t.character_id, c.name, c.sort_order",
     order: "c.sort_order ASC NULLS LAST, t.character_id ASC",
   },
@@ -161,25 +163,25 @@ const GROUP_SQL = {
 } as const;
 
 export async function getRetroByGroup(
-  sql: SqlClient, planRootId: string, now: Date, group: RetroGroupKind,
+  sql: SqlClient, owner: OwnerId, planRootId: string, now: Date, group: RetroGroupKind,
 ): Promise<RetroGroup[]> {
   const root = validateId(planRootId, "plan_id");
   const instant = validateDate(now, "now");
   if (group !== "character" && group !== "tag") {
     throw new ValidationError("group", "Choose character or tag.");
   }
-  await refreshWeeklyReasons(sql, root, instant);
+  await refreshWeeklyReasons(sql, owner, root, instant);
   const { columns, join, keys, order } = GROUP_SQL[group];
   const rows = await sql.query(
     `SELECT ${columns}, ${RETRO_TOTALS_SQL}, ${DONE_WITHOUT_MINUTES_SQL}
      FROM todo_state t
-     JOIN plan p ON p.root_id = t.plan_id AND p.use_yn = 'Y'
+     JOIN plan p ON p.root_id = t.plan_id AND p.owner_id = t.owner_id AND p.use_yn = 'Y'
      CROSS JOIN (SELECT $2::timestamptz AS as_of) AS clock
      ${join}
-     WHERE t.plan_id = $1 AND p.period_kind <> 'daily'
+     WHERE t.owner_id = $3 AND t.plan_id = $1 AND p.period_kind <> 'daily'
      GROUP BY ${keys}
      ORDER BY ${order}`,
-    [root, instant],
+    [root, instant, owner],
   );
   if (group === "character") {
     return (rows as (CharacterGroup & TotalsRow & MissingMinutes)[]).map((row) => ({
@@ -193,7 +195,7 @@ export async function getRetroByGroup(
 }
 
 export async function listRetroHistory(
-  sql: SqlClient,
+  sql: SqlClient, owner: OwnerId,
   { kind, limit = 52, needsImprovement = false }: { kind?: PlanKind; limit?: number; needsImprovement?: boolean },
   now: Date,
 ): Promise<RetroHistoryRow[]> {
@@ -204,24 +206,24 @@ export async function listRetroHistory(
     `SELECT p.*, ${RETRO_TOTALS_SQL}
      FROM plan p
      CROSS JOIN (SELECT $2::timestamptz AS as_of) AS clock
-     LEFT JOIN todo_state t ON t.plan_id = p.root_id
-     WHERE p.use_yn = 'Y' AND p.period_kind <> 'daily' AND ($1::text IS NULL OR p.period_kind = $1)
+     LEFT JOIN todo_state t ON t.plan_id = p.root_id AND t.owner_id = p.owner_id
+     WHERE p.owner_id = $5 AND p.use_yn = 'Y' AND p.period_kind <> 'daily' AND ($1::text IS NULL OR p.period_kind = $1)
        AND (NOT $4::boolean OR (
          p.ends_at <= as_of
-         AND NOT EXISTS (SELECT 1 FROM plan original WHERE original.id = p.root_id AND original.retro_decision IS NOT NULL)
+         AND NOT EXISTS (SELECT 1 FROM plan original WHERE original.id = p.root_id AND original.owner_id = p.owner_id AND original.retro_decision IS NOT NULL)
          AND NOT EXISTS (
-           SELECT 1 FROM todo improvement WHERE improvement.source_plan_id = p.root_id AND improvement.use_yn = 'Y'
+           SELECT 1 FROM todo improvement WHERE improvement.source_plan_id = p.root_id AND improvement.owner_id = p.owner_id AND improvement.use_yn = 'Y'
          )
        ))
      GROUP BY p.id
      ORDER BY p.starts_at DESC, p.id ASC
      LIMIT $3::bigint`,
-    [period, instant, pageSize, needsImprovement],
+    [period, instant, pageSize, needsImprovement, owner],
   ) as (PlanRow & TotalsRow)[];
   return rows.map((row) => ({ plan: serializePlan(row), ...totals(row) }));
 }
 
-export async function getOverview(sql: SqlClient, planRootIds: string[], now: Date): Promise<OverviewRow[]> {
+export async function getOverview(sql: SqlClient, owner: OwnerId, planRootIds: string[], now: Date): Promise<OverviewRow[]> {
   validateDate(now, "now");
   const roots = planRootIds.map((id) => validateId(id, "plan_id"));
   const rows = await sql.query(
@@ -234,12 +236,12 @@ export async function getOverview(sql: SqlClient, planRootIds: string[], now: Da
          round(t.expected_minutes::numeric / t.target_count)::bigint
        ) FILTER (WHERE ${scopes.open}), 0)::bigint AS remaining_minutes
      FROM todo_state t
-     JOIN plan p ON p.root_id = t.plan_id AND p.use_yn = 'Y'
-     LEFT JOIN game_character c ON c.id = t.character_id
-     WHERE t.plan_id = ANY($1::bigint[])
+     JOIN plan p ON p.root_id = t.plan_id AND p.owner_id = t.owner_id AND p.use_yn = 'Y'
+     LEFT JOIN game_character c ON c.id = t.character_id AND c.owner_id = t.owner_id
+     WHERE t.owner_id = $2 AND t.plan_id = ANY($1::bigint[])
      GROUP BY t.character_id, c.name, c.sort_order
      ORDER BY c.sort_order ASC NULLS LAST, t.character_id ASC`,
-    [roots],
+    [roots, owner],
   ) as (Omit<OverviewRow, "remaining_minutes"> & { remaining_minutes: string })[];
   return rows.map((row) => ({ ...row, remaining_minutes: safeMinutes(row.remaining_minutes) }));
 }

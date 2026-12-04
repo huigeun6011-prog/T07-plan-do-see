@@ -1,3 +1,4 @@
+import type { OwnerId } from "./owner";
 import type { SqlClient } from "./client";
 import { serializePlan, type Plan, type PlanRow } from "./plans";
 import { mustDoRank, type MustDoPosition } from "../lib/day-planner";
@@ -42,6 +43,7 @@ export type ReviseDayPlanResult = { plan: DayPlan } | { conflict: true };
 
 type DayPlanPickRow = {
   id: string;
+  owner_id: OwnerId;
   plan_id: string;
   todo_id: string;
   position: number;
@@ -65,7 +67,7 @@ type DayPlanPickRow = {
   units_today: number;
 };
 
-export type DayPlanPick = Omit<DayPlanPickRow, "created_at"> & { created_at: string };
+export type DayPlanPick = Omit<DayPlanPickRow, "created_at" | "owner_id"> & { created_at: string };
 export type DayPlanDetail = { plan: DayPlan; picks: DayPlanPick[] };
 
 type DayPlanRow = PlanRow & Pick<DayPlan, "period_kind" | "budget_minutes" | "pick_source">;
@@ -129,15 +131,15 @@ function validateSequence(picks: SequencePick[]): void {
   }
 }
 
-async function readDayPlan(sql: SqlClient, startsAt: Date): Promise<DayPlan | null> {
+async function readDayPlan(sql: SqlClient, owner: OwnerId, startsAt: Date): Promise<DayPlan | null> {
   const [row] = await sql`
-    SELECT * FROM plan WHERE period_kind = 'daily' AND starts_at = ${startsAt} AND use_yn = 'Y'
+    SELECT * FROM plan WHERE owner_id = ${owner} AND period_kind = 'daily' AND starts_at = ${startsAt} AND use_yn = 'Y'
   ` as DayPlanRow[];
   return row ? serializeDayPlan(row) : null;
 }
 
 async function writeDayPlan(
-  sql: SqlClient, input: ConfirmDayPlanInput, now: Date, expectedVersion: string | null,
+  sql: SqlClient, owner: OwnerId, input: ConfirmDayPlanInput, now: Date, expectedVersion: string | null,
 ): Promise<ConfirmDayPlanResult | ReviseDayPlanResult> {
   const instant = validateDate(now, "now");
   const { startsAt, endsAt } = periodFor("daily", instant);
@@ -188,9 +190,9 @@ async function writeDayPlan(
   validateSequence(picks);
   const enforceBudget = expectedVersion !== null || source === "recommended" || picks.some((pick) => pick.must_do !== null);
 
-  const [, [checked], [inserted]] = await sql.transaction((tx) => [
+  const [ownedTodos, [checked], [inserted]] = await sql.transaction((tx) => [
     // Run and registration writes use this same todo lock. Read remaining units after the lock.
-    tx`SELECT id FROM todo WHERE id = ANY(${picks.map((pick) => pick.todo_id)}::bigint[]) ORDER BY id FOR UPDATE`,
+    tx`SELECT id FROM todo WHERE owner_id = ${owner} AND id = ANY(${picks.map((pick) => pick.todo_id)}::bigint[]) ORDER BY id FOR UPDATE`,
     tx`
       WITH candidates AS (
         SELECT pick.*, t.title, t.character_id, COALESCE(e.doping, 'base') AS doping,
@@ -201,11 +203,11 @@ async function writeDayPlan(
           todo_id bigint, position int, planned_units int, block_no int, block_level smallint,
           must_do text, segment_no int, preview_character_id bigint, preview_unit_minutes int, preview_level int, is_boss boolean
         )
-        JOIN todo_state t ON t.id = pick.todo_id
-        JOIN plan cur ON cur.root_id = t.plan_id AND cur.use_yn = 'Y' AND cur.period_kind IN ('weekly', 'monthly')
-        LEFT JOIN entry e ON e.root_id = t.entry_id AND e.use_yn = 'Y'
-        LEFT JOIN game_character c ON c.id = t.character_id AND c.use_yn = 'Y'
-        LEFT JOIN run_record r ON r.todo_id = t.id AND r.run_date = ${day} AND r.use_yn = 'Y' AND r.done
+        JOIN todo_state t ON t.id = pick.todo_id AND t.owner_id = ${owner}
+        JOIN plan cur ON cur.root_id = t.plan_id AND cur.owner_id = ${owner} AND cur.use_yn = 'Y' AND cur.period_kind IN ('weekly', 'monthly')
+        LEFT JOIN entry e ON e.root_id = t.entry_id AND e.owner_id = ${owner} AND e.use_yn = 'Y'
+        LEFT JOIN game_character c ON c.id = t.character_id AND c.owner_id = ${owner} AND c.use_yn = 'Y'
+        LEFT JOIN run_record r ON r.todo_id = t.id AND r.owner_id = ${owner} AND r.run_date = ${day} AND r.use_yn = 'Y' AND r.done
         WHERE cur.starts_at <= ${instant} AND cur.ends_at > ${instant}
           AND NOT t.is_done AND pick.planned_units <= t.target_count - t.done_n
           AND (t.character_id IS NULL OR c.id IS NOT NULL)
@@ -236,7 +238,7 @@ async function writeDayPlan(
           )
       ), retired AS (
         UPDATE plan SET use_yn = 'N'
-        WHERE id = ${expectedVersion} AND period_kind = 'daily' AND starts_at = ${startsAt} AND use_yn = 'Y'
+        WHERE owner_id = ${owner} AND id = ${expectedVersion} AND period_kind = 'daily' AND starts_at = ${startsAt} AND use_yn = 'Y'
           AND EXISTS (SELECT 1 FROM valid)
         RETURNING root_id
       )
@@ -257,34 +259,35 @@ async function writeDayPlan(
         WHERE current_setting('pds.daily_picks') <> ''
           AND (${expectedVersion}::bigint IS NULL OR current_setting('pds.daily_root') <> '')
       ), new_plan AS (
-        INSERT INTO plan (id, root_id, period_kind, title, starts_at, ends_at, priority,
+        INSERT INTO plan (owner_id, id, root_id, period_kind, title, starts_at, ends_at, priority,
           success_criteria, expected_minutes, created_at, budget_minutes, pick_source)
-        SELECT n.id, COALESCE(NULLIF(current_setting('pds.daily_root'), '')::bigint, n.id),
+        SELECT ${owner}, n.id, COALESCE(NULLIF(current_setting('pds.daily_root'), '')::bigint, n.id),
           'daily', ${`${month}/${date} 일간`}, ${startsAt}, ${endsAt}, 2,
           ${`계획한 ${picks.length}개 완료`}, (SELECT COALESCE(sum(planned_minutes), 0)::int FROM eligible),
           ${instant}, ${budget}, ${source}
         FROM n
         WHERE ${expectedVersion}::bigint IS NOT NULL OR NOT EXISTS (
-          SELECT 1 FROM plan WHERE period_kind = 'daily' AND starts_at = ${startsAt} AND use_yn = 'Y'
+          SELECT 1 FROM plan WHERE owner_id = ${owner} AND period_kind = 'daily' AND starts_at = ${startsAt} AND use_yn = 'Y'
         )
-        ON CONFLICT (period_kind, starts_at) WHERE use_yn = 'Y' AND period_kind <> 'event' DO NOTHING
+        ON CONFLICT (owner_id, period_kind, starts_at) WHERE use_yn = 'Y' AND period_kind <> 'event' DO NOTHING
         RETURNING *
       ), new_picks AS (
-        INSERT INTO plan_pick (plan_id, todo_id, position, block_no, block_level, planned_units,
+        INSERT INTO plan_pick (owner_id, plan_id, todo_id, position, block_no, block_level, planned_units,
           units_before, planned_minutes, doping, title, character_id, created_at, segment_no, must_do, is_boss, miss_reason)
-        SELECT p.id, e.todo_id, e.position, e.block_no, e.block_level, e.planned_units,
+        SELECT p.owner_id, p.id, e.todo_id, e.position, e.block_no, e.block_level, e.planned_units,
           e.units_before, e.planned_minutes, e.doping, e.title, e.character_id, p.created_at,
           e.segment_no, e.must_do, e.is_boss, old_pick.miss_reason
         FROM new_plan p CROSS JOIN eligible e
-        LEFT JOIN plan_pick old_pick ON old_pick.plan_id = ${expectedVersion} AND old_pick.todo_id = e.todo_id
+        LEFT JOIN plan_pick old_pick ON old_pick.owner_id = ${owner} AND old_pick.plan_id = ${expectedVersion} AND old_pick.todo_id = e.todo_id
       )
       SELECT * FROM new_plan
     `,
   ], { isolationLevel: "ReadCommitted" });
   if (inserted) return { plan: serializeDayPlan(inserted as DayPlanRow) };
 
-  const stored = await readDayPlan(sql, startsAt);
+  const stored = await readDayPlan(sql, owner, startsAt);
   if (expectedVersion !== null && stored?.id !== expectedVersion) return { conflict: true };
+  if (ownedTodos.length !== picks.length) throw new ValidationError("picks", INVALID_PICKS);
   if (expectedVersion === null && stored) return { alreadyConfirmed: true, plan: stored };
   if (typeof checked?.required_minutes === "string") {
     throw new ValidationError("budget_minutes", `최소 ${checked.required_minutes}분이 필요합니다.`);
@@ -292,32 +295,32 @@ async function writeDayPlan(
   throw new ValidationError("picks", INVALID_PICKS);
 }
 
-export async function confirmDayPlan(sql: SqlClient, input: ConfirmDayPlanInput, now: Date): Promise<ConfirmDayPlanResult> {
-  const result = await writeDayPlan(sql, input, now, null);
+export async function confirmDayPlan(sql: SqlClient, owner: OwnerId, input: ConfirmDayPlanInput, now: Date): Promise<ConfirmDayPlanResult> {
+  const result = await writeDayPlan(sql, owner, input, now, null);
   if ("conflict" in result) throw new Error("Unexpected first confirmation conflict.");
   return result;
 }
 
-export function reviseDayPlan(sql: SqlClient, input: ReviseDayPlanInput, now: Date): Promise<ReviseDayPlanResult> {
-  return writeDayPlan(sql, input, now, validateId(input.expectedVersionId, "expected_version_id"));
+export function reviseDayPlan(sql: SqlClient, owner: OwnerId, input: ReviseDayPlanInput, now: Date): Promise<ReviseDayPlanResult> {
+  return writeDayPlan(sql, owner, input, now, validateId(input.expectedVersionId, "expected_version_id"));
 }
 
-export async function getDayPlan(sql: SqlClient, seoulDate: string): Promise<DayPlanDetail | null> {
+export async function getDayPlan(sql: SqlClient, owner: OwnerId, seoulDate: string): Promise<DayPlanDetail | null> {
   const day = validateRunDate(seoulDate);
   const startsAt = parseDeadlineInput({ date: day, time: "00:00" });
-  const plan = await readDayPlan(sql, startsAt);
+  const plan = await readDayPlan(sql, owner, startsAt);
   if (!plan) return null;
-  return { plan, picks: await readDayPicks(sql, [plan.id], day) };
+  return { plan, picks: await readDayPicks(sql, owner, [plan.id], day) };
 }
 
-export async function getDayPlanHistory(sql: SqlClient, seoulDate: string): Promise<DayPlanDetail[]> {
+export async function getDayPlanHistory(sql: SqlClient, owner: OwnerId, seoulDate: string): Promise<DayPlanDetail[]> {
   const day = validateRunDate(seoulDate);
   const startsAt = parseDeadlineInput({ date: day, time: "00:00" });
   const versions = await sql`
-    SELECT * FROM plan WHERE period_kind = 'daily' AND starts_at = ${startsAt} ORDER BY id
+    SELECT * FROM plan WHERE owner_id = ${owner} AND period_kind = 'daily' AND starts_at = ${startsAt} ORDER BY id
   ` as DayPlanRow[];
   if (!versions.length) return [];
-  const picks = await readDayPicks(sql, versions.map((version) => version.id), day);
+  const picks = await readDayPicks(sql, owner, versions.map((version) => version.id), day);
   const byVersion = new Map<string, DayPlanPick[]>();
   for (const pick of picks) {
     const group = byVersion.get(pick.plan_id) ?? [];
@@ -327,21 +330,21 @@ export async function getDayPlanHistory(sql: SqlClient, seoulDate: string): Prom
   return versions.map((version) => ({ plan: serializeDayPlan(version), picks: byVersion.get(version.id) ?? [] }));
 }
 
-async function readDayPicks(sql: SqlClient, versionIds: string[], day: string): Promise<DayPlanPick[]> {
+async function readDayPicks(sql: SqlClient, owner: OwnerId, versionIds: string[], day: string): Promise<DayPlanPick[]> {
   const rows = await sql`
     SELECT pick.*, t.entry_id, t.tags, state.done_n, state.target_count, COALESCE(r.units, 0) AS units_today
     FROM plan_pick pick
-    JOIN todo t ON t.id = pick.todo_id
-    LEFT JOIN todo_state state ON state.id = pick.todo_id
-    LEFT JOIN run_record r ON r.todo_id = pick.todo_id AND r.run_date = ${day} AND r.use_yn = 'Y' AND r.done
-    WHERE pick.plan_id = ANY(${versionIds}::bigint[])
+    JOIN todo t ON t.id = pick.todo_id AND t.owner_id = ${owner}
+    LEFT JOIN todo_state state ON state.id = pick.todo_id AND state.owner_id = ${owner}
+    LEFT JOIN run_record r ON r.todo_id = pick.todo_id AND r.owner_id = ${owner} AND r.run_date = ${day} AND r.use_yn = 'Y' AND r.done
+    WHERE pick.owner_id = ${owner} AND pick.plan_id = ANY(${versionIds}::bigint[])
     ORDER BY pick.plan_id, pick.position
   ` as DayPlanPickRow[];
-  return rows.map((row) => ({ ...row, created_at: row.created_at.toISOString() }));
+  return rows.map(({ owner_id: _owner, created_at, ...row }) => ({ ...row, created_at: created_at.toISOString() }));
 }
 
 export async function setPickMissReason(
-  sql: SqlClient, planId: string, todoId: string, reason: string | null,
+  sql: SqlClient, owner: OwnerId, planId: string, todoId: string, reason: string | null,
 ): Promise<boolean> {
   const planMessage = "해당 날짜의 현재 일일 계획을 확인하세요.";
   const plan = validateId(planId, "plan_id", planMessage);
@@ -349,16 +352,18 @@ export async function setPickMissReason(
   const clean = validateMissReason(reason);
   const [result] = await sql`
     WITH current_plan AS (
-      SELECT id FROM plan WHERE id = ${plan} AND period_kind = 'daily' AND use_yn = 'Y' FOR SHARE
+      SELECT id FROM plan WHERE owner_id = ${owner} AND id = ${plan} AND period_kind = 'daily' AND use_yn = 'Y' FOR SHARE
+    ), target AS (
+      SELECT id FROM todo WHERE id = ${todo} AND owner_id = ${owner}
     ), updated AS (
       UPDATE plan_pick SET miss_reason = ${clean}
-      WHERE plan_id = (SELECT id FROM current_plan) AND todo_id = ${todo}
+      WHERE owner_id = ${owner} AND plan_id = (SELECT id FROM current_plan) AND todo_id = (SELECT id FROM target)
         AND miss_reason IS DISTINCT FROM ${clean}::text
       RETURNING id
     )
     SELECT EXISTS (SELECT 1 FROM current_plan) AS current,
       EXISTS (
-        SELECT 1 FROM plan_pick WHERE plan_id = (SELECT id FROM current_plan) AND todo_id = ${todo}
+        SELECT 1 FROM plan_pick WHERE owner_id = ${owner} AND plan_id = (SELECT id FROM current_plan) AND todo_id = (SELECT id FROM target)
       ) AS picked,
       EXISTS (SELECT 1 FROM updated) AS changed
   `;
