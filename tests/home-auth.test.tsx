@@ -1,0 +1,29 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it, vi } from "vitest";
+import Home from "../app/page";
+import { AuthError, requireOwner } from "../app/auth/server";
+import { connectDatabase } from "../db/client";
+import { loadRegistration } from "../db/register";
+import { loadWeek } from "../db/week";
+
+vi.mock("../app/auth/server", () => ({
+  AuthError: class extends Error {},
+  requireOwner: vi.fn(),
+}));
+vi.mock("../db/client", () => ({ connectDatabase: vi.fn() }));
+vi.mock("../db/register", () => ({ loadRegistration: vi.fn() }));
+vi.mock("../db/week", () => ({ loadWeek: vi.fn() }));
+vi.mock("../app/auth/client", () => ({ authClient: {} }));
+vi.mock("../app/week/HomeScreen", () => ({ HomeScreen: () => <p>diary</p> }));
+
+it("renders the login form without opening or reading the diary database", async () => {
+  vi.mocked(requireOwner).mockRejectedValueOnce(new AuthError());
+  const html = renderToStaticMarkup(await Home({ searchParams: Promise.resolve({ edit: "1" }) }));
+  expect(html).toContain("로그인");
+  expect(html).toContain('type="password"');
+  expect(html).toContain('method="post"');
+  expect(html).not.toContain("diary");
+  expect(connectDatabase).not.toHaveBeenCalled();
+  expect(loadWeek).not.toHaveBeenCalled();
+  expect(loadRegistration).not.toHaveBeenCalled();
+});

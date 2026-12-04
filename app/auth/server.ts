@@ -1,5 +1,8 @@
 import { asOwner, type OwnerId } from "../../db/owner";
 
+type NeonAuth = ReturnType<typeof import("@neon/auth/next/server").createNeonAuth>;
+let auth: Promise<NeonAuth> | undefined;
+
 export class AuthError extends Error {
   constructor() {
     super("Authentication required.");
@@ -7,14 +10,20 @@ export class AuthError extends Error {
   }
 }
 
-export async function requireOwner(): Promise<OwnerId> {
+export async function getAuth() {
+  if (auth) return auth;
   const baseUrl = process.env.NEON_AUTH_BASE_URL;
   const secret = process.env.NEON_AUTH_COOKIE_SECRET;
   if (!baseUrl || !secret) throw new AuthError();
+  auth = import("@neon/auth/next/server").then(({ createNeonAuth }) =>
+    createNeonAuth({ baseUrl, cookies: { secret }, logLevel: "silent" }),
+  );
+  return auth;
+}
 
-  const { createNeonAuth } = await import("@neon/auth/next/server");
-  const auth = createNeonAuth({ baseUrl, cookies: { secret } });
-  const { data: session } = await auth.getSession();
+export async function requireOwner(): Promise<OwnerId> {
+  // The SDK checks the string "true" before forwarding the query to Neon Auth.
+  const { data: session } = await (await getAuth()).getSession({ query: { disableCookieCache: "true" } });
   if (!session?.user?.id) throw new AuthError();
   return asOwner(session.user.id);
 }

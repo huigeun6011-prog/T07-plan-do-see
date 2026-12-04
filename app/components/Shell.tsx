@@ -5,7 +5,7 @@ import { RETRO_OVERLAY_TEXT } from "../../lib/ui/retro-text";
 import { isPlainClick, type Mode } from "../../lib/ui/mode";
 import { THEME_KEY, THEME_SCRIPT, otherTheme, resolveTheme, type Theme } from "../../lib/ui/theme";
 
-export function Shell({ children, wide, notice, mode = "view", onMode, retro }: { children: ReactNode; wide?: boolean; notice?: string; mode?: Mode; onMode?: (m: Mode) => void; retro?: { dot: boolean; onOpen: () => void } }) {
+export function Shell({ children, wide, notice, mode = "view", onMode, retro, accountControl }: { children: ReactNode; wide?: boolean; notice?: string; mode?: Mode; onMode?: (m: Mode) => void; retro?: { dot: boolean; onOpen: () => void }; accountControl?: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
   const [theme, setTheme] = useState<Theme | null>(null);
 
@@ -68,6 +68,7 @@ export function Shell({ children, wide, notice, mode = "view", onMode, retro }: 
           <span className="pd-moon" aria-hidden="true">☾</span>
           <span className="pd-sun" aria-hidden="true">☀</span>
         </button>
+        {accountControl}
       </header>
       <div className="pd-stack">{children}</div>
     </div>

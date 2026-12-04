@@ -8,6 +8,8 @@ import { parseJobAliases } from "../lib/job-aliases";
 import { parseCatalog, type CatalogRow } from "../lib/catalog";
 import type { JobRow } from "../lib/ui/jobs";
 import { AuthError, requireOwner } from "./auth/server";
+import { LoginScreen } from "./auth/LoginScreen";
+import { SignOutButton } from "./auth/SignOutButton";
 import { Section, Shell } from "./components/Shell";
 import "./preview/preview.css";
 import "./week/week.css";
@@ -29,14 +31,18 @@ function tryRead<T>(f: () => T): T | null {
   try { return f(); } catch { return null; }
 }
 
-export default async function Home({ searchParams }: { searchParams: Promise<{ edit?: string; day?: string }> }) {
+export default async function Home({ searchParams }: { searchParams: Promise<{
+  edit?: string;
+  day?: string;
+  error?: string;
+  neon_auth_session_verifier?: string;
+}> }) {
   const owner = await requireOwner().catch((error: unknown) => {
     if (error instanceof AuthError) return null;
     throw error;
   });
-  if (!owner) return <main><p>로그인이 필요합니다.</p></main>;
-
   const q = await searchParams;
+  if (!owner) return <LoginScreen googleCallback={Boolean(q.neon_auth_session_verifier)} googleError={q.error === "google"} />;
   const edit = q.edit === "1";
   const day = !edit && q.day === "1";
   let week: WeekData | null = null;
@@ -51,9 +57,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
   jobsCache ??= tryRead(() => parseJobAliases(read("data/job-aliases.csv")));
   const catalog = catalogCache ?? [];
   const icons = iconsCache ?? {};
-  if (week && reg) return <HomeScreen week={week} reg={reg} catalog={catalog} icons={icons} jobs={jobsCache ?? []} edit={edit} day={day} />;
+  if (week && reg) return <HomeScreen key={owner} owner={owner} week={week} reg={reg} catalog={catalog} icons={icons} jobs={jobsCache ?? []} edit={edit} day={day} />;
   return (
-    <Shell wide mode={edit ? "edit" : "view"}>
+    <Shell wide mode={edit ? "edit" : "view"} accountControl={<SignOutButton />}>
       <Section no="01" title="오류">
         <p role="alert">불러오지 못했습니다. 새로고침하세요.</p>
       </Section>
