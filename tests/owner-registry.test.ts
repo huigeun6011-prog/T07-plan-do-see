@@ -44,13 +44,16 @@ const unowned = {
   todos: ["TODO_SCOPE_PREDICATES", "serializeTodo"],
 };
 
+// The migration intentionally spans owners and has its own guarded database tests.
+const migration = { claim: ["claim", "ClaimError"] };
+
 it("accounts for every runtime export from the database modules", () => {
   const modules = import.meta.glob("../db/*.ts", { eager: true });
   const actual = Object.entries(modules).flatMap(([path, module]) => {
     const name = path.slice("../db/".length, -".ts".length);
     return Object.keys(module as object).map((key) => `${name}.${key}`);
   });
-  const expected = [matrix, unowned].flatMap((group) =>
+  const expected = [matrix, unowned, migration].flatMap((group) =>
     Object.entries(group).flatMap(([module, members]) => members.map((name) => `${module}.${name}`)),
   );
   expect(actual.sort()).toEqual(expected.sort());
