@@ -8,7 +8,10 @@ const { hooks, client } = vi.hoisted(() => ({
   client: {
     signUp: { email: vi.fn() },
     signIn: { email: vi.fn() },
-    emailOtp: { verifyEmail: vi.fn(), sendVerificationOtp: vi.fn() },
+    emailOtp: {
+      verifyEmail: vi.fn(), sendVerificationOtp: vi.fn(),
+      requestPasswordReset: vi.fn(), resetPassword: vi.fn(),
+    },
   },
 }));
 
@@ -109,4 +112,54 @@ it("continues straight to the diary if sign-up already establishes a session", a
   await submit(credentials);
   expect(replace).toHaveBeenCalledExactlyOnceWith("/");
   expect(client.emailOtp.verifyEmail).not.toHaveBeenCalled();
+});
+
+it("requests and resends a reset code, changes the password, and returns to login", async () => {
+  client.emailOtp.requestPasswordReset.mockResolvedValue({ data: { success: true }, error: null });
+  client.emailOtp.resetPassword
+    .mockResolvedValueOnce({ data: null, error: { code: "INVALID_OTP" } })
+    .mockResolvedValueOnce({ data: { success: true }, error: null });
+
+  await control(screen(), "button", "비밀번호를 잊으셨나요?")!.onClick!();
+  expect(renderToStaticMarkup(screen())).toContain("코드 보내기");
+  await submit({ email: ` ${credentials.email} ` });
+  const html = renderToStaticMarkup(screen());
+  expect(html).toContain("메일이 등록된 주소라면 코드를 보냈습니다.");
+  expect(html).toContain('pattern="[0-9]{6}"');
+  expect(html).toContain('minLength="8"');
+
+  await submit({ otp: "01234", password: credentials.password });
+  expect(renderToStaticMarkup(screen())).toContain("6자리 숫자를 입력해 주세요.");
+  await submit({ otp: "012345", password: "short" });
+  expect(renderToStaticMarkup(screen())).toContain("비밀번호는 8자 이상 입력해 주세요.");
+  expect(client.emailOtp.resetPassword).not.toHaveBeenCalled();
+
+  await submit({ otp: "012345", password: credentials.password });
+  expect(renderToStaticMarkup(screen())).toContain("인증 코드가 올바르지 않습니다.");
+  await control(screen(), "button", "코드 다시 보내기")!.onClick!();
+  expect(client.emailOtp.requestPasswordReset.mock.calls).toEqual([
+    [{ email: credentials.email }], [{ email: credentials.email }],
+  ]);
+  expect(renderToStaticMarkup(screen())).toContain("코드를 다시 요청했습니다. 메일이 등록된 주소라면 코드를 보냈습니다.");
+
+  await submit({ otp: "654321", password: credentials.password });
+  expect(client.emailOtp.resetPassword).toHaveBeenLastCalledWith({ ...credentials, otp: "654321" });
+  expect(renderToStaticMarkup(screen())).toContain("비밀번호를 변경했습니다. 새 비밀번호로 로그인해 주세요.");
+  expect(renderToStaticMarkup(screen())).toContain('autoComplete="current-password"');
+  expect(client.signIn.email).not.toHaveBeenCalled();
+  expect(replace).not.toHaveBeenCalled();
+});
+
+it.each(["denied", "unavailable"])("keeps the same reset request notice when the SDK is %s", async (outcome) => {
+  if (outcome === "denied") {
+    client.emailOtp.requestPasswordReset.mockResolvedValue({ data: null, error: { code: "USER_NOT_FOUND" } });
+  } else {
+    client.emailOtp.requestPasswordReset.mockRejectedValue(new Error("fixture"));
+  }
+  await control(screen(), "button", "비밀번호를 잊으셨나요?")!.onClick!();
+  await submit({ email: credentials.email });
+  const html = renderToStaticMarkup(screen());
+  expect(html).toContain("메일이 등록된 주소라면 코드를 보냈습니다.");
+  expect(html).toContain('name="otp"');
+  expect(html).not.toContain('role="alert"');
 });

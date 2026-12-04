@@ -42,6 +42,14 @@
   color: var(--donefg);
 }
 
+.pd-auth-card .pd-auth-link {
+  justify-self: center;
+  border: 0;
+  background: transparent;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .pd-auth-card button:disabled, .pd-signout button:disabled {
   cursor: wait;
   opacity: .65;
