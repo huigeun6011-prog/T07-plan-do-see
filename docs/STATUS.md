@@ -36,7 +36,7 @@ This repository (`T07-plan-do-see`) is the task 6 diary extended for task 7. Tas
 - Go for step 1 (evidence API, account deletion).
 - The five-day run: question, metric, unit, rule change, dates (plan 0005). The auto-timer module is built by the human separately and was parked as the rule change.
 - Vercel firewall rate limit on `/api/auth/*`: try it if the Hobby plan allows (the human's OK before changing the project).
-- Git history: the human's private sign-up email appeared once in a public commit (`2738b27`, its message and the `STATUS.md` text); the files were cleaned on 2026-12-04. Scrubbing the history needs a rewrite and a force push, which needs the human's OK (the pinned task 6 commit is older and unaffected). The address is NOT repeated here.
+- Git history (decided 2026-12-04, the human): the human's private sign-up email appeared once in a public commit (`2738b27`); the files were cleaned the same day and the history is LEFT AS IT IS (no rewrite, no force push). Do not repeat the address in any file or message.
 - Remember: `plan-do-see-t07.vercel.app` (without `-blue`) belongs to someone else; never use it.
 
 ## Environment (what exists right now)
