@@ -202,7 +202,7 @@ describe("characters and registrations", () => {
     const edited = await editEntry(sql, OWNER_A, original.root_id, original.id, { ...base, character_id: character.id });
     if (!("id" in edited)) throw new Error("Edit unexpectedly conflicted.");
 
-    const ids = async (filters?: Parameters<typeof listEntries>[1]) =>
+    const ids = async (filters?: Parameters<typeof listEntries>[2]) =>
       (await listEntries(sql, OWNER_A, filters)).map(({ id }) => id);
     await expect(ids()).resolves.toEqual([monthly.id, weekly.id, edited.id]);
     await expect(ids({ period_kind: "weekly" })).resolves.toEqual([weekly.id, edited.id]);

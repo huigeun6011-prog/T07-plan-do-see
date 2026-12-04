@@ -71,7 +71,7 @@ describe("week data", () => {
     await expect(sql`SELECT id FROM todo WHERE plan_id = ${nextWeek.root_id}`).resolves.toEqual([]);
     const replacement = await createCharacter(sql, OWNER_A, character.name);
     expect(replacement.id).not.toBe(character.id);
-    const snapshot = await buildExport(sql, now);
+    const snapshot = await buildExport(sql, OWNER_A, now);
     expect(snapshot.tables.game_character).toMatchObject([
       { id: character.id, use_yn: "N" }, { id: replacement.id, use_yn: "Y" },
     ]);

@@ -13,7 +13,6 @@ import { modeOnPop, shouldRefreshOnSwitch, switchTo, type Mode } from "../../lib
 import { Shell } from "../components/Shell";
 import { JobsContext } from "../components/CharacterFace";
 import type { JobRow } from "../../lib/ui/jobs";
-import { NOTICE } from "../../lib/ui/week-ui";
 import type { RegistrationData } from "../register/types";
 import { allCharacterColors } from "../../lib/ui/summary-chart";
 import { draftProblem, entriesOf, ownersOf } from "../../lib/ui/edit-model";
@@ -249,7 +248,7 @@ export function HomeScreen({ week, reg, catalog, icons, jobs, edit: editProp, da
 
   return (
     <JobsContext.Provider value={jobs}>
-    <Shell wide notice={NOTICE} mode={mode} onMode={go} retro={{ dot: !!bell?.undecided, onOpen: openRetro }}>
+    <Shell wide mode={mode} onMode={go} retro={{ dot: !!bell?.undecided, onOpen: openRetro }}>
       {staleNote > 0 && (
         <p className="pd-banner" role="status">지난 날짜의 체크 {staleNote}개는 버렸습니다. <button type="button" className="pd-link2" onClick={() => setStaleNote(0)}>확인</button></p>
       )}

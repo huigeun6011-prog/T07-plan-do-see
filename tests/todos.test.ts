@@ -134,7 +134,7 @@ describe("todo data access", () => {
       expect(rows.map(({ id }) => id)).toEqual(scopes[scope]);
       expect(rows).toHaveLength(counts[scope]);
     }
-    const filtered = async (query: Parameters<typeof listTodos>[1]) =>
+    const filtered = async (query: Parameters<typeof listTodos>[2]) =>
       (await listTodos(sql, OWNER_A, { planRootId: plan.root_id, ...query }, now)).map(({ id }) => id);
     await expect(filtered({ characterId: character.id })).resolves.toEqual([done.id, boundary.id]);
     await expect(filtered({ characterId: null })).resolves.toEqual([late.id, open.id]);

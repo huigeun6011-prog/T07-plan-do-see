@@ -1,4 +1,4 @@
-﻿import type { SqlClient } from "../../db/client";
+import type { SqlClient } from "../../db/client";
 import { createCharacter } from "../../db/characters";
 import { createEntry } from "../../db/entries";
 import { asOwner, type OwnerId } from "../../db/owner";

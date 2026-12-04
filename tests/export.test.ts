@@ -1,3 +1,4 @@
+import { OWNER_A } from "./helpers/owners";
 import { describe, expect, it, vi } from "vitest";
 import contract from "../contracts/pds-schema-v2.json";
 import { createCharacter, setCharacterColor } from "../db/characters";
@@ -20,7 +21,7 @@ const timestampColumns = new Set(["created_at", "starts_at", "ends_at", "due_at"
 const dateWithOffset = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 function normalizeTimestamps(rows: Record<string, unknown>[]) {
-  return rows.map((row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [
+  return rows.map(({ owner_id: _owner, ...row }) => Object.fromEntries(Object.entries(row).map(([key, value]) => [
     key, timestampColumns.has(key) && (value instanceof Date || typeof value === "string")
       ? new Date(value).toISOString()
       : value,
@@ -29,49 +30,49 @@ function normalizeTimestamps(rows: Record<string, unknown>[]) {
 
 describe("diary export", () => {
   const sql = useTestDatabase();
-  const event = () => createEventPlan(sql, { ...fields, starts_at: new Date("2026-12-02T15:00:00Z"), ends_at: now });
+  const event = () => createEventPlan(sql, OWNER_A, { ...fields, starts_at: new Date("2026-12-02T15:00:00Z"), ends_at: now });
 
   it("takes one snapshot of every row and the current-plan retros", async () => {
-    const archer = await createCharacter(sql, "Archer");
-    await setCharacterColor(sql, archer.id, "#f6bfcb");
+    const archer = await createCharacter(sql, OWNER_A, "Archer");
+    await setCharacterColor(sql, OWNER_A, archer.id, "#f6bfcb");
     await sql`
-      INSERT INTO game_character (id, name) OVERRIDING SYSTEM VALUE
-      VALUES (${big}, ${"Mage"})
+      INSERT INTO game_character (owner_id, id, name) OVERRIDING SYSTEM VALUE
+      VALUES (${OWNER_A}, ${big}, ${"Mage"})
     `;
     const registration = {
       title: "Hunt", period_kind: "weekly", clear_minutes: 5, party_size: 1,
       reward_meso: "0", character_id: big, tags: ["weekly", "보스"], target_count: 3,
     } as const;
     const input = { ...registration, tags: [...registration.tags] };
-    const first = await createEntry(sql, input);
-    const second = await editEntry(sql, first.root_id, first.id, { ...input, memo: "second" });
+    const first = await createEntry(sql, OWNER_A, input);
+    const second = await editEntry(sql, OWNER_A, first.root_id, first.id, { ...input, memo: "second" });
     if (!("id" in second)) throw new Error("Expected registration edit.");
-    await expect(editEntry(sql, first.root_id, second.id, { ...input, memo: "third" })).resolves.toHaveProperty("id");
+    await expect(editEntry(sql, OWNER_A, first.root_id, second.id, { ...input, memo: "third" })).resolves.toHaveProperty("id");
     await sql`UPDATE entry SET reward_meso = ${big} WHERE id = ${first.id}`;
-    const weekly = await ensurePeriodPlan(sql, "weekly", now);
-    const [generated] = await listTodos(sql, { planRootId: weekly.root_id }, now);
-    const daily = await confirmDayPlan(sql, {
+    const weekly = await ensurePeriodPlan(sql, OWNER_A, "weekly", now);
+    const [generated] = await listTodos(sql, OWNER_A, { planRootId: weekly.root_id }, now);
+    const daily = await confirmDayPlan(sql, OWNER_A, {
       budgetMinutes: 15, pickSource: "recommended",
       picks: [{ todoId: generated.id, position: 1, plannedUnits: 2 }],
     }, now);
     const source = await event();
-    await expect(editPlan(sql, source.root_id, source.id, { ...fields, title: "Edited event" }))
+    await expect(editPlan(sql, OWNER_A, source.root_id, source.id, { ...fields, title: "Edited event" }))
       .resolves.toHaveProperty("id");
-    const manual = await createTodo(sql, source.root_id, { title: "Hand-made", expected_minutes: 30 });
-    const removed = await createTodo(sql, source.root_id, { title: "Removed", expected_minutes: 30 });
-    await deleteTodo(sql, removed.id);
-    const improvement = await saveImprovement(sql, source.root_id, "Take notes", now);
+    const manual = await createTodo(sql, OWNER_A, source.root_id, { title: "Hand-made", expected_minutes: 30 });
+    const removed = await createTodo(sql, OWNER_A, source.root_id, { title: "Removed", expected_minutes: 30 });
+    await deleteTodo(sql, OWNER_A, removed.id);
+    const improvement = await saveImprovement(sql, OWNER_A, source.root_id, "Take notes", now);
     expect(improvement.todo.plan_id).toBe(weekly.root_id);
-    await setMissReason(sql, manual.id, "Reason");
-    await completeTodo(sql, generated.id, now, { units: 3, actual_minutes: 12 });
+    await setMissReason(sql, OWNER_A, manual.id, "Reason");
+    await completeTodo(sql, OWNER_A, generated.id, now, { units: 3, actual_minutes: 12 });
     await sql`UPDATE run_record SET started_at = ${"2026-12-09T15:00:01.123456Z"} WHERE todo_id = ${generated.id}`;
-    await completeTodo(sql, manual.id, now, { actual_minutes: 5 });
-    await uncompleteTodo(sql, manual.id, "2026-12-10");
-    await completeTodo(sql, improvement.todo.id, now, { actual_minutes: 40 });
-    await deleteRun(sql, improvement.todo.id, "2026-12-10");
+    await completeTodo(sql, OWNER_A, manual.id, now, { actual_minutes: 5 });
+    await uncompleteTodo(sql, OWNER_A, manual.id, "2026-12-10");
+    await completeTodo(sql, OWNER_A, improvement.todo.id, now, { actual_minutes: 40 });
+    await deleteRun(sql, OWNER_A, improvement.todo.id, "2026-12-10");
 
     const query = vi.spyOn(sql, "query");
-    const snapshot = await buildExport(sql, now);
+    const snapshot = await buildExport(sql, OWNER_A, now);
     expect(query).toHaveBeenCalledTimes(1);
     query.mockRestore();
     expect(Object.keys(snapshot).sort()).toEqual(["exported_at", "retro", "schema", "tables", "timezone"]);
@@ -103,7 +104,7 @@ describe("diary export", () => {
       expect(rows).toHaveLength(counts[table]);
       expect(normalizeTimestamps(rows)).toEqual(normalizeTimestamps(expected[table]));
       for (const row of rows) {
-        expect(Object.keys(row).sort()).toEqual(Object.keys(contract.tables[table].columns).sort());
+        expect(Object.keys(row).sort()).toEqual(Object.keys(contract.tables[table].columns).filter((key) => key !== "owner_id").sort());
         for (const [key, value] of Object.entries(row)) {
           if (timestampColumns.has(key) && value !== null) expect(value).toMatch(dateWithOffset);
         }
@@ -128,7 +129,7 @@ describe("diary export", () => {
     const currentPlans = expected.plan.filter(({ use_yn, period_kind }) => use_yn === "Y" && period_kind !== "daily");
     expect(snapshot.retro).toHaveLength(currentPlans.length);
     for (const [index, current] of currentPlans.entries()) {
-      const retro = await getRetro(sql, current.root_id, now);
+      const retro = await getRetro(sql, OWNER_A, current.root_id, now);
       if (!retro) throw new Error("Expected the retro for a current plan.");
       const { plan, drill, done_without_minutes, ...totals } = retro;
       expect(snapshot.retro[index]).toEqual({ plan_root_id: plan.root_id, derived: true, ...totals });
@@ -138,9 +139,9 @@ describe("diary export", () => {
   it("downloads escaped JSON with the four headers and names it by the Seoul calendar date", async () => {
     const plan = await event();
     const script = "<script>alert('test')</script>";
-    await createTodo(sql, plan.root_id, { title: script, expected_minutes: 5 });
+    await createTodo(sql, OWNER_A, plan.root_id, { title: script, expected_minutes: 5 });
     for (const [instant, date] of [[midnightBefore, "2026-12-09"], [now, "2026-12-10"]] as const) {
-      const response = await buildResponse(sql, instant);
+      const response = await buildResponse(sql, OWNER_A, instant);
       expect(response.status).toBe(200);
       expect(Object.fromEntries(response.headers)).toEqual({
         "content-type": "application/json; charset=utf-8",
@@ -164,7 +165,7 @@ it("returns a generic 500 without driver, connection or SQL details", async () =
     query: vi.fn<SqlClient["query"]>().mockRejectedValue(new Error(fakeDetail)),
     transaction: vi.fn<SqlClient["transaction"]>(),
   });
-  const response = await buildResponse(sql, now);
+  const response = await buildResponse(sql, OWNER_A, now);
   expect(response.status).toBe(500);
   expect(response.headers.get("content-type")).toBe("text/plain; charset=utf-8");
   expect(await response.text()).toBe("Could not export the diary.");

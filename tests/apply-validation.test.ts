@@ -1,3 +1,4 @@
+import { OWNER_A } from "./helpers/owners";
 import { describe, expect, it, vi } from "vitest";
 import { applyChanges } from "../db/changes";
 import type { SqlClient } from "../db/client";
@@ -28,7 +29,7 @@ describe("applyChanges validation messages", () => {
       op: "entry.add", tempId: "draft", characterId: "1",
       fields: { ...boss, ...patch } as EntryFields,
     };
-    await expect(applyChanges(sql, [change], now)).resolves.toEqual({
+    await expect(applyChanges(sql, OWNER_A, [change], now)).resolves.toEqual({
       results: [{ index: 0, ok: false, message }],
     });
     expect(sql).not.toHaveBeenCalled();
@@ -41,7 +42,7 @@ describe("applyChanges validation messages", () => {
       query: vi.fn<SqlClient["query"]>(),
       transaction: vi.fn<SqlClient["transaction"]>(),
     });
-    await expect(applyChanges(sql, [
+    await expect(applyChanges(sql, OWNER_A, [
       { op: "character.add", tempId: "failed-owner", name: "", color: null },
       { op: "entries.order", characterId: "failed-owner", rootIds: [] },
       { op: "entries.order", characterId: "unknown-owner", rootIds: [] },

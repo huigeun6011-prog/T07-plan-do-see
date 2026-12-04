@@ -57,7 +57,11 @@ describe("pds-schema-v2 contract", () => {
         .toEqual(relation.unique_indexes.map(({ name }) => name).sort());
       for (const index of relation.unique_indexes) {
         const definition = indexes.find((row) => row.indexname === index.name)?.indexdef as string;
-        const predicate = definition.split(" WHERE ")[1]?.replace(/::(?:bpchar|text)|[()]/g, "") ?? null;
+        const [keyDefinition, where] = definition.split(" WHERE ");
+        const columns = keyDefinition.slice(keyDefinition.indexOf(" USING btree (") + " USING btree (".length, -1)
+          .replace(/\(0\)::bigint/g, "0").replaceAll('"', "");
+        expect(columns).toBe(index.columns.join(", "));
+        const predicate = where?.replace(/::(?:bpchar|text)|[()]/g, "") ?? null;
         expect(predicate).toBe(index.where);
       }
     }

@@ -1,3 +1,5 @@
+import { AuthError, requireOwner } from "../app/auth/server";
+import { OWNER_A } from "./helpers/owners";
 import { beforeEach, expect, it, vi } from "vitest";
 import { revalidatePath } from "next/cache";
 import { commitEntryLinesAction, previewEntryLinesAction, saveEntryAction } from "../app/register/actions";
@@ -8,6 +10,10 @@ import { editEntry } from "../db/entries";
 import { MAX_WEEKLY_BOSSES_PER_CHARACTER } from "../lib/limits";
 import { ValidationError } from "../lib/validate";
 
+vi.mock("../app/auth/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../app/auth/server")>()),
+  requireOwner: vi.fn(),
+}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("../db/client", () => ({ connectDatabase: vi.fn() }));
 vi.mock("../db/entries", () => ({ editEntry: vi.fn() }));
@@ -15,7 +21,10 @@ vi.mock("../db/entries", () => ({ editEntry: vi.fn() }));
 const defaults: EntryLineDefaults = { period_kind: "weekly", kind: "mission", character_id: "1" };
 const input: EntryInput = { title: "Boss", period_kind: "weekly", clear_minutes: 1, party_size: 1, reward_meso: 0 };
 
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(requireOwner).mockResolvedValue(OWNER_A);
+});
 
 it("maps a stale edit to the requested conflict message and revalidates only a successful edit", async () => {
   const edit = vi.mocked(editEntry);
@@ -23,7 +32,7 @@ it("maps a stale edit to the requested conflict message and revalidates only a s
   await expect(saveEntryAction("1", "7", input)).resolves.toEqual({
     ok: false, message: "다른 곳에서 먼저 수정되었습니다. 새로고침하세요.",
   });
-  expect(edit.mock.calls[0].slice(1)).toEqual(["1", "7", input]);
+  expect(edit.mock.calls[0].slice(1)).toEqual([OWNER_A, "1", "7", input]);
   expect(revalidatePath).not.toHaveBeenCalled();
   await expect(saveEntryAction("1", "7", input)).resolves.toEqual({ ok: true, id: "8" });
   expect(revalidatePath).toHaveBeenCalledExactlyOnceWith("/register");
@@ -55,7 +64,7 @@ it("previews without connecting and rejects oversized or partially invalid paste
 });
 
 it("reports weekly boss overflow and a missing owner as line-zero preview errors", async () => {
-  const query = vi.fn<SqlClient["query"]>().mockResolvedValue([{ remaining: 2 }]);
+  const query = vi.fn<SqlClient["query"]>().mockResolvedValue([{ remaining: 2, active: true }]);
   vi.mocked(connectDatabase).mockReturnValue(Object.assign(vi.fn<SqlClient>(), {
     query, transaction: vi.fn<SqlClient["transaction"]>(),
   }));
@@ -67,10 +76,19 @@ it("reports weekly boss overflow and a missing owner as line-zero preview errors
     }],
   });
   expect(query).toHaveBeenCalledExactlyOnceWith(expect.any(String), [
-    JSON.stringify([{ character_id: "1", requested: 3 }]), MAX_WEEKLY_BOSSES_PER_CHARACTER,
+    JSON.stringify([{ character_id: "1", requested: 3 }]), MAX_WEEKLY_BOSSES_PER_CHARACTER, OWNER_A,
   ]);
   await expect(previewEntryLinesAction("Boss/1", { ...defaults, kind: "boss", character_id: null })).resolves.toMatchObject({
     ok: true, errors: [{ line: 0, field: "character_id", message: "캐릭터를 선택하세요." }],
   });
   expect(query).toHaveBeenCalledTimes(1);
+});
+
+it("rejects requests with no session before validating input or accessing the database", async () => {
+  vi.mocked(requireOwner).mockRejectedValue(new AuthError());
+  await expect(saveEntryAction("1", "7", input)).resolves.toMatchObject({ ok: false, code: "unauthenticated" });
+  await expect(previewEntryLinesAction("", defaults)).resolves.toMatchObject({ ok: false, code: "unauthenticated" });
+  expect(connectDatabase).not.toHaveBeenCalled();
+  expect(editEntry).not.toHaveBeenCalled();
+  expect(revalidatePath).not.toHaveBeenCalled();
 });
