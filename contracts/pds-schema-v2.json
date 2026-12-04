@@ -25,6 +25,7 @@
       "#e9bcf0", "#f0bceb", "#eec1e0", "#f0bcd4", "#f6bfcb", "#d9d6d2"
     ]
   },
+  "owner_id_policy": "Base tables allow NULL for unclaimed legacy rows. A schema apply sets NOT NULL on each base table once all rows in that table have an owner.",
   "tables": {
     "game_character": {
       "kind": "table",
@@ -35,7 +36,7 @@
         "created_at": { "type": "timestamp with time zone", "nullable": false, "default": "now()" },
         "color": { "type": "text", "nullable": true, "default": null },
         "use_yn": { "type": "character(1)", "nullable": false, "default": "'Y'" },
-        "owner_id": { "type": "text", "nullable": false, "default": null }
+        "owner_id": { "type": "text", "nullable": true, "default": null }
       },
       "primary_key": ["id"],
       "unique_indexes": [
@@ -61,7 +62,7 @@
         "sort_order": { "type": "integer", "nullable": false, "default": "0" },
         "use_yn": { "type": "character(1)", "nullable": false, "default": "'Y'" },
         "created_at": { "type": "timestamp with time zone", "nullable": false, "default": "now()" },
-        "owner_id": { "type": "text", "nullable": false, "default": null }
+        "owner_id": { "type": "text", "nullable": true, "default": null }
       },
       "primary_key": ["id"],
       "unique_indexes": [
@@ -93,7 +94,7 @@
         "budget_minutes": { "type": "integer", "nullable": true, "default": null },
         "pick_source": { "type": "text", "nullable": true, "default": null },
         "retro_decision": { "type": "jsonb", "nullable": true, "default": null },
-        "owner_id": { "type": "text", "nullable": false, "default": null }
+        "owner_id": { "type": "text", "nullable": true, "default": null }
       },
       "primary_key": ["id"],
       "unique_indexes": [
@@ -131,7 +132,7 @@
         "character_id": { "type": "bigint", "nullable": true, "default": null },
         "miss_reason": { "type": "text", "nullable": true, "default": null },
         "created_at": { "type": "timestamp with time zone", "nullable": false, "default": "now()" },
-        "owner_id": { "type": "text", "nullable": false, "default": null }
+        "owner_id": { "type": "text", "nullable": true, "default": null }
       },
       "primary_key": ["id"],
       "unique_indexes": [
@@ -168,7 +169,7 @@
         "miss_reason": { "type": "text", "nullable": true, "default": null },
         "use_yn": { "type": "character(1)", "nullable": false, "default": "'Y'" },
         "created_at": { "type": "timestamp with time zone", "nullable": false, "default": "now()" },
-        "owner_id": { "type": "text", "nullable": false, "default": null }
+        "owner_id": { "type": "text", "nullable": true, "default": null }
       },
       "primary_key": ["id"],
       "unique_indexes": [
@@ -198,7 +199,7 @@
         "done": { "type": "boolean", "nullable": false, "default": "true" },
         "use_yn": { "type": "character(1)", "nullable": false, "default": "'Y'" },
         "created_at": { "type": "timestamp with time zone", "nullable": false, "default": "now()" },
-        "owner_id": { "type": "text", "nullable": false, "default": null }
+        "owner_id": { "type": "text", "nullable": true, "default": null }
       },
       "primary_key": ["id"],
       "unique_indexes": [

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { applyChanges } from "../db/changes";
 import * as characters from "../db/characters";
 import * as dayPlan from "../db/day-plan";
@@ -15,12 +15,35 @@ import * as todos from "../db/todos";
 import * as week from "../db/week";
 import * as weeklyRetro from "../db/weekly-retro";
 import { useTestDatabase } from "./helpers/db";
+import { databaseModules, matrix } from "./helpers/owner-matrix";
 import {
   createOwnerFixture, ownerSnapshot, OWNER_A, OWNER_B, OWNER_TEST_DAY as day, OWNER_TEST_NOW as now,
 } from "./helpers/owners";
 
 describe("database owner access", () => {
   const sql = useTestDatabase();
+  const calls = new Map<string, ReturnType<typeof vi.spyOn>>();
+  const exercised = new Set<string>();
+
+  beforeAll(() => {
+    for (const [module, names] of Object.entries(matrix)) {
+      const functions = databaseModules[`../../db/${module}.ts`] as Record<string, (...args: never[]) => unknown>;
+      for (const name of names) calls.set(`${module}.${name}`, vi.spyOn(functions, name));
+    }
+  });
+
+  afterEach(() => {
+    // Vitest may clear call history between cases. Keep coverage across the suite.
+    for (const [name, spy] of calls) {
+      if (spy.mock.calls.length) exercised.add(name);
+    }
+  });
+
+  afterAll(() => {
+    const unexercised = [...calls.keys()].filter((name) => !exercised.has(name));
+    vi.restoreAllMocks();
+    expect(unexercised).toEqual([]);
+  });
 
   it("isolates lists and rejects foreign reads and mutations in both directions", async () => {
     const a = await createOwnerFixture(sql, OWNER_A);
@@ -114,7 +137,8 @@ describe("database owner access", () => {
       })).resolves.toBeNull();
       await expect(runs.setMissReason(sql, owner, todo, "Changed")).resolves.toBeNull();
       await expect(runs.deleteRun(sql, owner, todo, day)).resolves.toBe(false);
-      const [lock, , registrationLock] = await sql.transaction((tx) => [
+      const ownBeforeSync = await ownerSnapshot(sql, owner);
+      const [lock, , registrationLock, sync] = await sql.transaction((tx) => [
         limits.lockBossCharacters(tx, owner, [character]),
         tx`SELECT set_config('pds.entry_retired', '1', true)`,
         lockRegistrationTodos(tx, owner, entry, now),
@@ -122,6 +146,18 @@ describe("database owner access", () => {
       ]);
       expect(lock).toEqual([]);
       expect(registrationLock).toEqual([]);
+      expect(sync).toEqual([]);
+      await expect(ownerSnapshot(sql, owner)).resolves.toEqual(ownBeforeSync);
+
+      await expect(register.reorderOwnerEntries(sql, owner, own.character.id, [entry, own.entry.root_id]))
+        .rejects.toMatchObject({ field: "root_id" });
+      await expect(register.reorderCharacters(sql, owner, [character, own.character.id], true))
+        .rejects.toMatchObject({ field: "id" });
+      await expect(ownerSnapshot(sql, owner)).resolves.toEqual(ownBeforeSync);
+      await expect(register.reorderEntries(sql, owner, [entry, own.entry.root_id])).resolves.toBe(1);
+      await expect(entries.getActiveEntry(sql, owner, own.entry.root_id)).resolves.toMatchObject({ sort_order: 1 });
+      await expect(register.reorderCharacters(sql, owner, [character, own.character.id])).resolves.toBe(1);
+      await expect(characters.getCharacter(sql, owner, own.character.id)).resolves.toMatchObject({ sort_order: 1 });
       await expect(ownerSnapshot(sql, other.owner)).resolves.toEqual(snapshot);
     }
 
@@ -147,14 +183,22 @@ describe("database owner access", () => {
   }, 120_000);
 
   it("isolates daily plans, retros, improvements, batch edits and exports in both directions", async () => {
-    async function arrange(owner: typeof OWNER_A) {
-      const fixture = await createOwnerFixture(sql, owner);
+    async function arrange(fixture: Awaited<ReturnType<typeof createOwnerFixture>>, foreignTodo: string) {
+      const { owner } = fixture;
       await runs.uncompleteTodo(sql, owner, fixture.todo.id, day);
       const input: dayPlan.ConfirmDayPlanInput = {
         picks: [{ todoId: fixture.todo.id, position: 1, plannedUnits: 1 }],
         pickSource: "own", budgetMinutes: 30,
       };
+      const mixed = { ...input, picks: [...input.picks, { todoId: foreignTodo, position: 2, plannedUnits: 1 }] };
+      await expect(dayPlan.confirmDayPlan(sql, owner, mixed, now)).rejects.toMatchObject({ field: "picks" });
+      await expect(dayPlan.getDayPlan(sql, owner, day)).resolves.toBeNull();
       const daily = await dayPlan.confirmDayPlan(sql, owner, input, now);
+      await expect(dayPlan.reviseDayPlan(sql, owner, { ...mixed, today: day, expectedVersionId: daily.plan.id }, now))
+        .rejects.toMatchObject({ field: "picks" });
+      await expect(dayPlan.getDayPlan(sql, owner, day)).resolves.toMatchObject({
+        plan: { id: daily.plan.id }, picks: [{ todo_id: fixture.todo.id }],
+      });
       await runs.completeTodo(sql, owner, fixture.todo.id, now, { actual_minutes: 8 });
       const root = fixture.plans.weekly.root_id;
       const closed = new Date(fixture.plans.weekly.ends_at);
@@ -162,8 +206,10 @@ describe("database owner access", () => {
       const nextTodos = await todos.listTodos(sql, owner, { planRootId: saved.target_plan.root_id }, closed);
       return { ...fixture, input, daily: daily.plan, root, closed, saved, nextTodos };
     }
-    const a = await arrange(OWNER_A);
-    const b = await arrange(OWNER_B);
+    const fixtureA = await createOwnerFixture(sql, OWNER_A);
+    const fixtureB = await createOwnerFixture(sql, OWNER_B);
+    const a = await arrange(fixtureA, fixtureB.todo.id);
+    const b = await arrange(fixtureB, fixtureA.todo.id);
     for (const [own, other] of [[a, b], [b, a]]) {
       const { owner, input, closed } = own;
       const snapshot = await ownerSnapshot(sql, other.owner);
@@ -195,19 +241,44 @@ describe("database owner access", () => {
       await expect(weeklyRetro.getPendingWeekRetro(sql, owner, closed)).resolves.toMatchObject({ plan: { root_id: own.root } });
       await expect(weeklyRetro.getWeekRetroImprovement(sql, owner, other.saved.target_plan.root_id)).resolves.toBeNull();
       await expect(weeklyRetro.decideWeekRetro(sql, owner, other.root, [], closed)).rejects.toMatchObject({ field: "plan_id" });
-      await expect(weeklyRetro.decideWeekRetro(sql, owner, own.root, [{
-        entryId: other.entry.root_id, entryVersionId: other.entry.id, minutes: 8,
-      }], closed)).rejects.toMatchObject({ field: "entry_id" });
+      const foreignChange = { entryId: other.entry.root_id, entryVersionId: other.entry.id, minutes: 8 };
+      const mixedRetro = [{ entryId: own.entry.root_id, entryVersionId: own.entry.id, minutes: 8 }, foreignChange];
+      await expect(weeklyRetro.getWeeklyRetro(sql, owner, own.root, closed)).resolves.toMatchObject({
+        rows: expect.arrayContaining([expect.objectContaining({ entryId: own.entry.root_id, canUpdateRegistration: true })]),
+      });
+      const ownBeforeRetro = await ownerSnapshot(sql, owner);
+      await expect(weeklyRetro.decideWeekRetro(sql, owner, own.root, [foreignChange], closed))
+        .rejects.toMatchObject({ field: "entry_id" });
+      await expect(weeklyRetro.decideWeekRetro(sql, owner, own.root, mixedRetro, closed))
+        .rejects.toMatchObject({ field: "entry_id" });
+      await expect(ownerSnapshot(sql, owner)).resolves.toEqual(ownBeforeRetro);
       await expect(improvement.saveImprovement(sql, owner, other.root, "Changed", closed))
         .rejects.toMatchObject({ field: "plan_id" });
       await expect(improvement.getImprovement(sql, owner, other.root)).resolves.toBeNull();
       await expect(improvement.removeImprovement(sql, owner, other.root)).resolves.toBe(false);
       const needingRetro = await improvement.listPlansNeedingRetro(sql, owner, closed);
       expect(needingRetro.map(({ plan }) => plan.root_id)).toEqual([own.plans.monthly.root_id]);
+      const onChange = vi.fn();
       await expect(applyChanges(sql, owner, [
         { op: "character.rename", characterId: other.character.id, name: "Changed" },
         { op: "todo.done", todoId: other.todo.id, runDate: day, done: false },
-      ], now)).resolves.toMatchObject({ results: [{ ok: false }, { ok: false }] });
+        { op: "entry.edit", rootId: other.entry.root_id, expectedVersion: other.entry.id, fields: { title: "Changed" } },
+        { op: "entry.delete", rootId: other.entry.root_id },
+        { op: "entries.order", characterId: other.character.id, rootIds: [other.entry.root_id] },
+        { op: "entries.order", characterId: own.character.id, rootIds: [own.entry.root_id, other.entry.root_id] },
+        { op: "todo.miss", todoId: other.todo.id, reason: "Changed" },
+        { op: "pick.miss", planId: other.daily.id, todoId: other.todo.id, reason: "Changed" },
+        { op: "pick.miss", planId: own.daily.id, todoId: other.todo.id, reason: "Changed" },
+      ], now, onChange)).resolves.toMatchObject({
+        // Deleting a missing or inaccessible entry is an idempotent no-op.
+        results: [false, false, false, true, false, false, false, false, false].map((ok, index) => ({ index, ok })),
+      });
+      await expect(applyChanges(sql, owner, [
+        { op: "retro.decide", planId: other.root, changes: [] },
+        { op: "retro.decide", planId: own.root, changes: mixedRetro },
+      ], closed, onChange)).resolves.toMatchObject({ results: [{ ok: false }, { ok: false }] });
+      expect(onChange).not.toHaveBeenCalled();
+      await expect(ownerSnapshot(sql, owner)).resolves.toEqual(ownBeforeRetro);
 
       const exported = await buildExport(sql, owner, closed);
       expect(exported.tables.game_character.map(({ id }) => id)).toEqual([own.character.id]);

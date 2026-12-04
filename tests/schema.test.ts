@@ -1,29 +1,74 @@
-import { OWNER_A } from "./helpers/owners";
+import { createOwnerFixture, OWNER_A, OWNER_B, OWNER_TEST_DAY, OWNER_TEST_NOW } from "./helpers/owners";
 import { describe, expect, it } from "vitest";
+import { getCharacter } from "../db/characters";
+import { confirmDayPlan, getDayPlanHistory } from "../db/day-plan";
+import { getActiveEntry } from "../db/entries";
+import { buildExport } from "../db/export";
+import { getPlan } from "../db/plans";
+import { completeTodo, listRuns, uncompleteTodo } from "../db/runs";
+import { getTodo, listTodos } from "../db/todos";
 import { applySchema, connectSchemaDatabase } from "../scripts/schema.mjs";
 import { useTestDatabase } from "./helpers/db";
 
 const START = "2026-11-25T15:00:00.000Z";
 const END = "2026-12-02T15:00:00.000Z";
 const RUN_DATE = "2026-11-26";
+const ownedTables = ["game_character", "entry", "plan", "todo", "plan_pick", "run_record"];
 
 describe("core schema on the test branch", () => {
   const sql = useTestDatabase();
 
-  it("keeps pre-claim NULL owners across two applies and enforces ownership after a claim", async () => {
+  it("preserves unclaimed rows across two applies, hides them from all accounts and enforces ownership after the claim", async () => {
     const schemaSql = connectSchemaDatabase({ test: true });
-    await sql`ALTER TABLE game_character ALTER COLUMN owner_id DROP NOT NULL`;
-    const [legacy] = await sql`INSERT INTO game_character (name) VALUES ('Legacy') RETURNING id`;
+    const legacy = await createOwnerFixture(sql, OWNER_A);
+    await uncompleteTodo(sql, OWNER_A, legacy.todo.id, OWNER_TEST_DAY);
+    await confirmDayPlan(sql, OWNER_A, {
+      picks: [{ todoId: legacy.todo.id, position: 1, plannedUnits: 1 }],
+      pickSource: "own", budgetMinutes: 30,
+    }, OWNER_TEST_NOW);
+    await completeTodo(sql, OWNER_A, legacy.todo.id, OWNER_TEST_NOW);
+    const state = await sql`SELECT id, done_n FROM todo_state WHERE id = ${legacy.todo.id}`;
+    expect(state).toEqual([{ id: legacy.todo.id, done_n: 1 }]);
+
+    const relations = [...ownedTables, "todo_state"];
+    const countRows = (where: string, params: unknown[] = []) => sql.transaction(
+      (tx) => relations.map((table) => tx.query(`SELECT count(*)::int AS count FROM ${table} WHERE ${where}`, params)),
+    );
+    const before = await countRows("owner_id = $1", [OWNER_A]);
+    expect(before.every(([row]) => Number(row.count) > 0)).toBe(true);
+    await sql.transaction((tx) => [
+      ...ownedTables.map((table) => tx.query(`ALTER TABLE ${table} ALTER COLUMN owner_id DROP NOT NULL`)),
+      ...ownedTables.map((table) => tx.query(`UPDATE ${table} SET owner_id = NULL WHERE owner_id = $1`, [OWNER_A])),
+    ]);
     try {
-      await applySchema(schemaSql);
-      await applySchema(schemaSql);
-      await expect(sql`SELECT owner_id FROM game_character WHERE id = ${legacy.id}`)
-        .resolves.toEqual([{ owner_id: null }]);
+      for (const _ of [1, 2]) {
+        await applySchema(schemaSql);
+        await expect(countRows("owner_id IS NULL")).resolves.toEqual(before);
+      }
+      await expect(sql`SELECT id, done_n FROM todo_state WHERE owner_id IS NULL`).resolves.toEqual(state);
+      for (const owner of [OWNER_A, OWNER_B]) {
+        await expect(getCharacter(sql, owner, legacy.character.id)).resolves.toBeNull();
+        await expect(getActiveEntry(sql, owner, legacy.entry.root_id)).resolves.toBeNull();
+        await expect(getPlan(sql, owner, legacy.plans.weekly.root_id)).resolves.toBeNull();
+        await expect(getTodo(sql, owner, legacy.todo.id)).resolves.toBeNull();
+        await expect(listTodos(sql, owner, {}, OWNER_TEST_NOW)).resolves.toEqual([]);
+        await expect(listRuns(sql, owner, legacy.todo.id)).resolves.toEqual([]);
+        await expect(getDayPlanHistory(sql, owner, OWNER_TEST_DAY)).resolves.toEqual([]);
+        const exported = await buildExport(sql, owner, OWNER_TEST_NOW);
+        expect(exported.tables).toEqual(Object.fromEntries(ownedTables.map((table) => [table, []])));
+        expect(exported.retro).toEqual([]);
+      }
     } finally {
-      await sql`UPDATE game_character SET owner_id = ${OWNER_A} WHERE id = ${legacy.id}`;
+      await sql.transaction((tx) => ownedTables.map((table) =>
+        tx.query(`UPDATE ${table} SET owner_id = $1 WHERE owner_id IS NULL`, [OWNER_A]),
+      ));
       await applySchema(schemaSql);
     }
-    await expect(sql`INSERT INTO game_character (name) VALUES ('Unclaimed')`).rejects.toMatchObject({ code: "23502" });
+    await expect(sql`
+      SELECT table_name FROM information_schema.columns WHERE table_schema = 'public'
+        AND column_name = 'owner_id' AND is_nullable = 'NO' AND table_name = ANY(${ownedTables}::text[])
+      ORDER BY table_name
+    `).resolves.toEqual([...ownedTables].sort().map((table_name) => ({ table_name })));
   }, 30_000);
 
   async function insertEntry(clearMinutes = 5, tags: string[] = []) {

@@ -27,7 +27,14 @@ describe("pds-schema-v2 contract", () => {
       WHERE table_schema = 'public' AND table_name <> 'ping'
     `;
     const expected = Object.entries(contract.tables).flatMap(([table, relation]) =>
-      Object.entries(relation.columns).map(([column, definition]) => [`${table}.${column}`, definition]),
+      Object.entries(relation.columns).map(([column, definition]) => {
+        if (column === "owner_id" && relation.kind === "table") {
+          expect(definition.nullable).toBe(true);
+          // This schema has no legacy rows, so applySchema sets NOT NULL.
+          return [`${table}.${column}`, { ...definition, nullable: false }];
+        }
+        return [`${table}.${column}`, definition];
+      }),
     );
     const actual = columns.map((column) => {
       let type = column.data_type;
