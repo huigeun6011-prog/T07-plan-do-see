@@ -16,8 +16,8 @@ export function LoginScreen({ googleCallback, googleError }: { googleCallback: b
     if (!googleCallback || callbackStarted.current) return;
     callbackStarted.current = true;
     // The SDK exchanges the one-time OAuth verifier for a session cookie.
-    void authClient.getSession().then(({ data }) => {
-      if (data?.user) window.location.replace("/");
+    void authClient.getSession().then(({ data, error }) => {
+      if (data?.user || error?.status === 403) window.location.replace("/");
       else window.location.replace("/?error=google");
     }).catch(() => window.location.replace("/?error=google"));
   }, [googleCallback]);

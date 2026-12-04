@@ -10,6 +10,26 @@ export class AuthError extends Error {
   }
 }
 
+export class ForbiddenError extends Error {
+  constructor() {
+    super("Access denied.");
+    this.name = "ForbiddenError";
+  }
+}
+
+export function assertAllowedEmail(email: unknown): void {
+  const normalized = typeof email === "string" ? email.trim().toLowerCase() : "";
+  const allowed = process.env.ALLOWED_EMAILS?.split(",");
+  if (!normalized || !allowed?.some((entry) => entry.trim().toLowerCase() === normalized)) {
+    throw new ForbiddenError();
+  }
+}
+
+export function forbiddenResponse(headers = new Headers()): Response {
+  headers.set("Cache-Control", "no-store");
+  return Response.json({ error: "forbidden" }, { status: 403, headers });
+}
+
 export async function getAuth() {
   if (auth) return auth;
   const baseUrl = process.env.NEON_AUTH_BASE_URL;
@@ -25,5 +45,6 @@ export async function requireOwner(): Promise<OwnerId> {
   // The SDK checks the string "true" before forwarding the query to Neon Auth.
   const { data: session } = await (await getAuth()).getSession({ query: { disableCookieCache: "true" } });
   if (!session?.user?.id) throw new AuthError();
+  assertAllowedEmail(session.user.email);
   return asOwner(session.user.id);
 }

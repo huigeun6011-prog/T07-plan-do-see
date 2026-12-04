@@ -1,4 +1,4 @@
-import { AuthError, requireOwner } from "../app/auth/server";
+import { AuthError, ForbiddenError, requireOwner } from "../app/auth/server";
 import { OWNER_A } from "./helpers/owners";
 import { beforeEach, expect, it, vi } from "vitest";
 import { revalidatePath } from "next/cache";
@@ -84,8 +84,8 @@ it("reports weekly boss overflow and a missing owner as line-zero preview errors
   expect(query).toHaveBeenCalledTimes(1);
 });
 
-it("rejects requests with no session before validating input or accessing the database", async () => {
-  vi.mocked(requireOwner).mockRejectedValue(new AuthError());
+it.each([AuthError, ForbiddenError])("rejects %s before validating input or accessing the database", async (ErrorKind) => {
+  vi.mocked(requireOwner).mockRejectedValue(new ErrorKind());
   await expect(saveEntryAction("1", "7", input)).resolves.toMatchObject({ ok: false, code: "unauthenticated" });
   await expect(previewEntryLinesAction("", defaults)).resolves.toMatchObject({ ok: false, code: "unauthenticated" });
   expect(connectDatabase).not.toHaveBeenCalled();

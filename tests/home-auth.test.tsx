@@ -1,13 +1,14 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import Home from "../app/page";
-import { AuthError, requireOwner } from "../app/auth/server";
+import { AuthError, ForbiddenError, requireOwner } from "../app/auth/server";
 import { connectDatabase } from "../db/client";
 import { loadRegistration } from "../db/register";
 import { loadWeek } from "../db/week";
 
 vi.mock("../app/auth/server", () => ({
   AuthError: class extends Error {},
+  ForbiddenError: class extends Error {},
   requireOwner: vi.fn(),
 }));
 vi.mock("../db/client", () => ({ connectDatabase: vi.fn() }));
@@ -23,6 +24,16 @@ it("renders the login form without opening or reading the diary database", async
   expect(html).toContain('type="password"');
   expect(html).toContain('method="post"');
   expect(html).not.toContain("diary");
+  expect(connectDatabase).not.toHaveBeenCalled();
+  expect(loadWeek).not.toHaveBeenCalled();
+  expect(loadRegistration).not.toHaveBeenCalled();
+});
+
+it("renders denied access and sign-out without reading diary data", async () => {
+  vi.mocked(requireOwner).mockRejectedValueOnce(new ForbiddenError());
+  const html = renderToStaticMarkup(await Home({ searchParams: Promise.resolve({}) }));
+  expect(html).toContain("접근 권한이 없습니다");
+  expect(html).toContain("로그아웃");
   expect(connectDatabase).not.toHaveBeenCalled();
   expect(loadWeek).not.toHaveBeenCalled();
   expect(loadRegistration).not.toHaveBeenCalled();
