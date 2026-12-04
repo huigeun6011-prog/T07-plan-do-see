@@ -2,8 +2,9 @@
 
 > The first thing a new agent reads after `AGENTS.md`. Keep it short and true. Owned by the Orchestrator.
 
-- **Phase:** Active
-- **Last updated:** 2026-12-03 by Codex (Orchestrator)
+- **Phase:** Task 7 start (forked from the task 6 submission)
+- **Last updated:** 2026-12-04 by Claude (Orchestrator)
+- **Fork:** This repository (`T07-plan-do-see`) was copied from `T06-plan-do-see` at `t06-submitted` (`db636f1`, the pinned task 6 commit). Task 6 keeps its own repository, Vercel project and Neon `production` branch untouched: do not push, deploy or change schema there. Everything below up to this line describes task 6 and is history; task 7 (login and access control) starts from it. Still to set up by the human: a new Vercel project for this repo, new Neon branches (own `production`, `dev`, `test` copies) with their own `.env.local` markers, and the task 7 text in `docs/TASK.md`. Until then there is no `.env.local` here and no deployment.
 - **Release:** Retro overlay, Today Plan portraits and Home/Edit character headers ship together from `feat/retro-integrate` (`42908f0`) on `main`. The existing production schema supports the release without migration. Daily planner replanning, pins and history remain covered by ADR 0012.
 
 ## Summary
