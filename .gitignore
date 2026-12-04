@@ -36,3 +36,6 @@ tests/private-fixtures/
 
 # large original images to process (human drops files here)
 raw-assets/
+
+.vercel
+.env*
