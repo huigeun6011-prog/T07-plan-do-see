@@ -51,6 +51,25 @@ it("bypasses the cache on session reads and delegates auth writes unchanged", as
   const session = { user: { id: "fixture", email: "t07-test-owner@example.com" } };
   get.mockResolvedValueOnce(Response.json(session));
   expect(await (await GET(request, context)).json()).toEqual(session);
+
+  const owner = "t07-test-owner@example.com";
+  const resetRequest = new Request("http://localhost/api/auth/email-otp/request-password-reset", {
+    method: "POST", body: JSON.stringify({ email: owner }),
+  });
+  const resetRequestContext = { params: Promise.resolve({ path: ["email-otp", "request-password-reset"] }) };
+  post.mockResolvedValueOnce(Response.json({ code: "USER_NOT_FOUND" }, { status: 400 }));
+  const accepted = await POST(resetRequest, resetRequestContext);
+  expect(post).toHaveBeenCalledWith(resetRequest, resetRequestContext);
+  expect(accepted.status).toBe(200);
+  expect(accepted.headers.get("cache-control")).toBe("no-store");
+  expect(await accepted.json()).toEqual({ success: true });
+
+  const reset = new Request("http://localhost/api/auth/email-otp/reset-password", {
+    method: "POST", body: JSON.stringify({ email: owner, otp: "123456", password: "fixture-password" }),
+  });
+  const resetContext = { params: Promise.resolve({ path: ["email-otp", "reset-password"] }) };
+  expect(await (await POST(reset, resetContext)).json()).toEqual({ success: true });
+  expect(post).toHaveBeenCalledWith(reset, resetContext);
 });
 
 it("blocks signup and verification mail for non-allowlisted addresses before calling Neon Auth", async () => {
@@ -65,5 +84,50 @@ it("blocks signup and verification mail for non-allowlisted addresses before cal
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(await response.json()).toEqual({ error: "forbidden" });
   }
+  expect(getAuth).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["email-otp/request-password-reset", {}],
+  ["forget-password/email-otp", {}],
+  ["email-otp/send-verification-otp", { type: "forget-password" }],
+])("returns a neutral code request response without calling Neon Auth on %s", async (endpoint, fields) => {
+  vi.mocked(getAuth).mockClear();
+  vi.stubEnv("ALLOWED_EMAILS", "t07-test-owner@example.com");
+  const request = new Request(`http://localhost/api/auth/${endpoint}`, {
+    method: "POST", body: JSON.stringify({ email: "t07-test-stranger@example.com", ...fields }),
+  });
+  const response = await POST(request, { params: Promise.resolve({ path: endpoint.split("/") }) });
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(await response.json()).toEqual({ success: true });
+  expect(getAuth).not.toHaveBeenCalled();
+});
+
+it.each(["", "t07-test-owner@example.com"])("blocks OTP reset before calling Neon Auth with allowlist %j", async (allowlist) => {
+  vi.mocked(getAuth).mockClear();
+  vi.stubEnv("ALLOWED_EMAILS", allowlist);
+  const request = new Request("http://localhost/api/auth/email-otp/reset-password", {
+    method: "POST", body: JSON.stringify({ email: "t07-test-stranger@example.com", otp: "123456", password: "fixture-password" }),
+  });
+  const response = await POST(request, { params: Promise.resolve({ path: ["email-otp", "reset-password"] }) });
+  expect(response.status).toBe(400);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(await response.json()).toMatchObject({ code: "INVALID_OTP" });
+  expect(getAuth).not.toHaveBeenCalled();
+});
+
+it("also gates password reset link requests without revealing the allowlist", async () => {
+  vi.mocked(getAuth).mockClear();
+  vi.stubEnv("ALLOWED_EMAILS", "t07-test-owner@example.com");
+  const request = new Request("http://localhost/api/auth/request-password-reset", {
+    method: "POST", body: JSON.stringify({ email: "t07-test-stranger@example.com" }),
+  });
+  const response = await POST(request, { params: Promise.resolve({ path: ["request-password-reset"] }) });
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(await response.json()).toEqual({
+    status: true, message: "If this email exists in our system, check your email for the reset link",
+  });
   expect(getAuth).not.toHaveBeenCalled();
 });

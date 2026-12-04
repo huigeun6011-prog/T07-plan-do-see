@@ -3,12 +3,17 @@ import { assertAllowedEmail, AuthError, ForbiddenError, forbiddenResponse, getAu
 type Handlers = ReturnType<Awaited<ReturnType<typeof getAuth>>["handler"]>;
 let handlers: Handlers | undefined;
 
+const resetCodeRequestPaths = new Set(["email-otp/request-password-reset", "forget-password/email-otp"]);
+const resetLinkRequestPath = "request-password-reset";
+const resetPasswordPath = "email-otp/reset-password";
 const emailGatedPaths = new Set([
   "sign-up/email", "sign-in/email-otp", "email-otp/send-verification-otp", "email-otp/verify-email",
+  ...resetCodeRequestPaths, resetLinkRequestPath, resetPasswordPath,
 ]);
 
 function handle(method: keyof Handlers): Handlers["GET"] {
   return async (request, context) => {
+    let resetRequestResponse: Response | undefined;
     try {
       const { path } = await context.params;
       if (path.some((segment) => !/^[\w-]+$/.test(segment))) {
@@ -25,7 +30,22 @@ function handle(method: keyof Handlers): Handlers["GET"] {
             status: 400, headers: { "Cache-Control": "no-store" },
           });
         }
-        assertAllowedEmail(body.email);
+        if (resetCodeRequestPaths.has(endpoint)
+          || (endpoint === "email-otp/send-verification-otp" && body.type === "forget-password")) {
+          resetRequestResponse = neutralResetResponse({ success: true });
+        } else if (endpoint === resetLinkRequestPath) {
+          resetRequestResponse = neutralResetResponse({
+            status: true, message: "If this email exists in our system, check your email for the reset link",
+          });
+        }
+        try {
+          assertAllowedEmail(body.email);
+        } catch (error) {
+          if (endpoint !== resetPasswordPath || !(error instanceof ForbiddenError)) throw error;
+          return Response.json({ code: "INVALID_OTP", message: "Invalid OTP" }, {
+            status: 400, headers: { "Cache-Control": "no-store" },
+          });
+        }
       }
       const auth = await getAuth();
       handlers ??= auth.handler();
@@ -35,6 +55,7 @@ function handle(method: keyof Handlers): Handlers["GET"] {
         request = new Request(url, request);
       }
       const response = await handlers[method](request, context);
+      if (resetRequestResponse) return resetRequestResponse;
       if (readsSession && response.ok) {
         const session = await response.clone().json();
         if (session?.user?.id) {
@@ -51,6 +72,7 @@ function handle(method: keyof Handlers): Handlers["GET"] {
       }
       return response;
     } catch (error) {
+      if (resetRequestResponse) return resetRequestResponse;
       if (error instanceof ForbiddenError) return forbiddenResponse();
       if (!(error instanceof AuthError)) throw error;
       return Response.json({ error: "auth_unavailable" }, {
@@ -58,6 +80,10 @@ function handle(method: keyof Handlers): Handlers["GET"] {
       });
     }
   };
+}
+
+function neutralResetResponse(body: { success: true } | { status: true; message: string }) {
+  return Response.json(body, { headers: { "Cache-Control": "no-store" } });
 }
 
 export const GET = handle("GET");
