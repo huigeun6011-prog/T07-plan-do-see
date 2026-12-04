@@ -7,7 +7,7 @@ import { parseBossIconIndex } from "../lib/boss-icons";
 import { parseJobAliases } from "../lib/job-aliases";
 import { parseCatalog, type CatalogRow } from "../lib/catalog";
 import type { JobRow } from "../lib/ui/jobs";
-import { AuthError, requireOwner } from "./auth/server";
+import { AuthError, ForbiddenError, requireOwner } from "./auth/server";
 import { LoginScreen } from "./auth/LoginScreen";
 import { SignOutButton } from "./auth/SignOutButton";
 import { Section, Shell } from "./components/Shell";
@@ -34,15 +34,23 @@ function tryRead<T>(f: () => T): T | null {
 export default async function Home({ searchParams }: { searchParams: Promise<{
   edit?: string;
   day?: string;
-  error?: string;
-  neon_auth_session_verifier?: string;
 }> }) {
   const owner = await requireOwner().catch((error: unknown) => {
-    if (error instanceof AuthError) return null;
+    if (error instanceof AuthError || error instanceof ForbiddenError) return error;
     throw error;
   });
+  if (owner instanceof ForbiddenError) {
+    return (
+      <main className="pd pd-auth" lang="ko">
+        <section className="pd-card pd-auth-card" aria-labelledby="auth-title">
+          <h1 id="auth-title">접근 권한이 없습니다</h1>
+          <SignOutButton />
+        </section>
+      </main>
+    );
+  }
   const q = await searchParams;
-  if (!owner) return <LoginScreen googleCallback={Boolean(q.neon_auth_session_verifier)} googleError={q.error === "google"} />;
+  if (owner instanceof AuthError) return <LoginScreen />;
   const edit = q.edit === "1";
   const day = !edit && q.day === "1";
   let week: WeekData | null = null;

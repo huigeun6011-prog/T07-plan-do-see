@@ -47,6 +47,8 @@
   opacity: .65;
 }
 
+.pd-auth-card .pd-ib { min-height: 0; padding: 0; }
+
 .pd-signout {
   position: relative;
   white-space: nowrap;
