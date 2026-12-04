@@ -20,13 +20,16 @@ const unowned = {
 const ownedSql = { "entry-limits": ["BOSS_OVERFLOW_SQL"], retro: ["RETRO_TOTALS_SQL"] };
 const dbSources = import.meta.glob<string>("../db/*.ts", { eager: true, query: "?raw", import: "default" });
 const ownedTable = /\b(?:from|join|update|into)\s+(?:public\.)?(?:game_character|entry|plan|todo|plan_pick|run_record|todo_state)\b/i;
+// The migration intentionally spans owners and has its own guarded database tests.
+const migration = { claim: ["claim", "ClaimError"] };
 
 it("accounts for every runtime export from the database modules", () => {
   const actual = Object.entries(databaseModules).flatMap(([path, module]) => {
     const name = path.slice("../../db/".length, -".ts".length);
     return Object.keys(module as object).map((key) => `${name}.${key}`);
   });
-  const expected = [matrix, ownedSql, unowned].flatMap((group) =>
+  const expected = [matrix, ownedSql, unowned, migration].flatMap((group) =>
+
     Object.entries(group).flatMap(([module, members]) => members.map((name) => `${module}.${name}`)),
   );
   expect(actual.sort()).toEqual(expected.sort());

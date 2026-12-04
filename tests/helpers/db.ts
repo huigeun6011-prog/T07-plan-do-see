@@ -3,7 +3,9 @@ import { afterAll, beforeAll, beforeEach } from "vitest";
 import type { SqlClient } from "../../db/client";
 import { applySchema, connectSchemaDatabase } from "../../scripts/schema.mjs";
 
-export function useTestDatabase() {
+const ownedTables = ["game_character", "entry", "plan", "todo", "run_record", "plan_pick"];
+
+export function useTestDatabase({ allowUnclaimed = false } = {}) {
   const sql = connectSchemaDatabase({ test: true });
 
   async function reset() {
@@ -16,9 +18,19 @@ export function useTestDatabase() {
     }
   }
 
-  beforeAll(() => applySchema(sql), 30_000);
+  beforeAll(async () => {
+    await applySchema(sql);
+    if (allowUnclaimed) {
+      await sql.transaction((tx) => ownedTables.map((table) =>
+        tx.query(`ALTER TABLE ${table} ALTER COLUMN owner_id DROP NOT NULL`, []),
+      ));
+    }
+  }, 30_000);
   beforeEach(reset, 30_000);
-  afterAll(reset, 30_000);
+  afterAll(async () => {
+    await reset();
+    if (allowUnclaimed) await applySchema(sql);
+  }, 30_000);
   async function safeQuery<T>(query: Promise<T>): Promise<T> {
     try {
       return await query;
