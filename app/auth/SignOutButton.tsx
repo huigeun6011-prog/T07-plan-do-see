@@ -25,7 +25,9 @@ export function SignOutButton() {
 
   return (
     <div className="pd-signout">
-      <button type="button" className="pd-pill" disabled={busy} onClick={signOut}>{busy ? "처리 중…" : "로그아웃"}</button>
+      <button type="button" className="pd-ib" aria-label="로그아웃" title="로그아웃" disabled={busy} onClick={signOut}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 3.5H5.5a1.5 1.5 0 0 0-1.5 1.5v10a1.5 1.5 0 0 0 1.5 1.5H8" /><path d="M8.5 10h8m-3-3l3 3-3 3" /></svg>
+      </button>
       {error && <p role="alert">{error}</p>}
     </div>
   );
