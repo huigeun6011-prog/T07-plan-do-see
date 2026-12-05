@@ -382,16 +382,17 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-hrun:last-child .pd-memotip { left: auto; right: 0; }
 
 .pd-timer { --timer-tone: var(--dim); display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 0 3px 0 0; border-radius: var(--r-sm); color: var(--timer-tone); background: color-mix(in srgb, var(--timer-tone) 13%, var(--card)); }
-.pd-timer[data-tone="running"] { --timer-tone: #186c42; }
-.pd-timer[data-tone="late"] { --timer-tone: #a82a3d; }
+.pd-timer:is([data-tone="running"], [data-tone="finished"]) { --timer-tone: #186c42; }
+.pd-timer:is([data-tone="late"], [data-tone="finished-late"]) { --timer-tone: #a82a3d; }
 .pd-timer[data-tone="paused"] { --timer-tone: #8a5406; }
-.pd[data-theme="dark"] .pd-timer[data-tone="running"] { --timer-tone: #8bd5a5; }
-.pd[data-theme="dark"] .pd-timer[data-tone="late"] { --timer-tone: #ffa2ac; }
+.pd[data-theme="dark"] .pd-timer:is([data-tone="running"], [data-tone="finished"]) { --timer-tone: #8bd5a5; }
+.pd[data-theme="dark"] .pd-timer:is([data-tone="late"], [data-tone="finished-late"]) { --timer-tone: #ffa2ac; }
 .pd[data-theme="dark"] .pd-timer[data-tone="paused"] { --timer-tone: #ffcb7d; }
 .pd-timervalue { min-width: 3.1em; font-size: .8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pd .pd-timer button { display: grid; place-items: center; width: 28px; height: 30px; border: 0; border-radius: 6px; background: none; }
 .pd .pd-timer .pd-timerbtn { width: auto; padding: 0 6px; color: inherit; font: inherit; }
 .pd .pd-timer .pd-timerbtn[aria-pressed="true"] { background: color-mix(in srgb, var(--timer-tone) 22%, transparent); box-shadow: inset 0 1px 2px color-mix(in srgb, var(--timer-tone) 35%, transparent); }
+.pd .pd-timer span.pd-timerbtn { display: grid; place-items: center; font-size: .74rem; }
 .pd-timer button:hover:not(:disabled) { background: color-mix(in srgb, currentColor 12%, transparent); }
 .pd-timer button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 

@@ -73,6 +73,13 @@ describe("day stopwatch", () => {
     const zero = setTodoProgress(more, base, "c1", { units: 0 });
     expect(toChanges(zero, base).map((k) => k.change)).toEqual([{ op: "todo.units", todoId: "c1", runDate: base.today, units: 0 }]);
   });
+
+  it("keeps a finished manual time fixed and colors it against the budget", () => {
+    const finished = finishStopwatch(toggleStopwatch(undefined, start), sec(120))!.timer;
+    expect(toggleStopwatch(finished, sec(500))).toBe(finished);
+    expect(stopwatchView(finished, sec(500), 2)).toEqual({ time: "02:00", tone: "finished" });
+    expect(stopwatchView(finished, sec(500), 1)).toEqual({ time: "02:00", tone: "finished-late" });
+  });
 });
 
 describe("diffText", () => {

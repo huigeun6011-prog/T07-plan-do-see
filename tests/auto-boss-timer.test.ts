@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { BossScreenTracker, readBossScreen } from "../lib/ui/auto-boss-screen";
 import { automaticTarget, bossTargets, formatBossDuration, manualBossTargets, measuredStopwatch, parseBossDuration, type BossMeasurement, type BossTarget } from "../lib/ui/auto-boss-measurement";
 import { emptyDraft, setTodoProgress, toChanges, type Baseline } from "../lib/ui/draft";
-import { finishStopwatch } from "../lib/ui/exec";
+import { finishStopwatch, stopwatchView } from "../lib/ui/exec";
 
 const epoch = Date.UTC(2026, 11, 4, 12);
 const t = (second: number) => epoch + 1000 * second;
@@ -207,6 +207,8 @@ describe("daily plan auto stopwatch", () => {
     };
     const timer = measuredStopwatch(clear);
     expect(timer).toEqual({ status: "finished", startedAt: epoch, changedAt: t(127), elapsedMs: 127000 });
+    expect(stopwatchView(timer, t(140), 2)).toEqual({ time: "02:07", tone: "finished-late" });
+    expect(stopwatchView(timer, t(140), 3)).toEqual({ time: "02:07", tone: "finished" });
     expect(toChanges(draft, base)).toEqual([]);
 
     const patch = finishStopwatch(timer, t(140))?.patch;

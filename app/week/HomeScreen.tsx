@@ -210,8 +210,7 @@ export function HomeScreen({ owner, week, reg, catalog, icons, jobs, edit: editP
     })),
     outside: outsideBosses.filter((item) => item.day === base.today
       && !dayData?.stored?.picks.some((pick) => pick.todo_id === item.todoId)
-      && targets.some((target) => target.todoId === item.todoId)
-      && stopwatches.has(timerKey(item.todoId))),
+      && targets.some((target) => target.todoId === item.todoId)),
     assign: assignMeasurement,
     interact: interactWithMeasurement,
     dismiss: dismissMeasurement,
