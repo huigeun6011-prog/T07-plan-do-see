@@ -17,6 +17,8 @@ import type { RegistrationData } from "../register/types";
 import { allCharacterColors } from "../../lib/ui/summary-chart";
 import { draftProblem, entriesOf, ownersOf } from "../../lib/ui/edit-model";
 import { finishStopwatch, toggleStopwatch, type Stopwatch } from "../../lib/ui/exec";
+import { automaticTarget, BOSS_NAMES, bossTargets, manualBossTargets, measuredStopwatch, type BossMeasurement, type BossTarget } from "../../lib/ui/auto-boss-measurement";
+import { useAutoBossCapture } from "./useAutoBossCapture";
 import { Spinner } from "../components/Spinner";
 import { SignOutButton } from "../auth/SignOutButton";
 import { DayPanel, useDayPlanner, type DayLoad } from "./DayPanel";
@@ -100,17 +102,23 @@ export function HomeScreen({ owner, week, reg, catalog, icons, jobs, edit: editP
   const problem = draftProblem(draft, reg, catalog);
   const planner = useDayPlanner(view, dayData, count > 0, (d) => setDayData((cur) => ({ items: cur?.items ?? null, itemsProblem: cur?.itemsProblem ?? null, today: cur?.today ?? "", stored: d })));
   const [stopwatches, setStopwatches] = useState<ReadonlyMap<string, Stopwatch>>(() => new Map());
+  const stopwatchesRef = useRef(stopwatches);
+  const changeStopwatches = (update: (current: ReadonlyMap<string, Stopwatch>) => ReadonlyMap<string, Stopwatch>) => {
+    const next = update(stopwatchesRef.current);
+    stopwatchesRef.current = next;
+    setStopwatches(next);
+  };
   const timerKey = (id: string) => `${dayData?.stored?.plan.root_id}:${base.today}:${id}`;
   const timers = {
     get: (id: string) => stopwatches.get(timerKey(id)),
     toggle: (id: string) => {
       const key = timerKey(id);
       const now = Date.now();
-      setStopwatches((cur) => new Map(cur).set(key, toggleStopwatch(cur.get(key), now)));
+      changeStopwatches((cur) => new Map(cur).set(key, toggleStopwatch(cur.get(key), now)));
     },
     reset: (id: string) => {
       const key = timerKey(id);
-      setStopwatches((cur) => {
+      changeStopwatches((cur) => {
         const next = new Map(cur);
         next.delete(key);
         return next;
@@ -119,15 +127,78 @@ export function HomeScreen({ owner, week, reg, catalog, icons, jobs, edit: editP
   };
   const finishTiming = (id: string) => {
     const key = timerKey(id);
-    const result = finishStopwatch(stopwatches.get(key), Date.now());
+    const result = finishStopwatch(stopwatchesRef.current.get(key), Date.now());
     if (!result) return undefined;
-    if (result.timer !== stopwatches.get(key)) setStopwatches((cur) => new Map(cur).set(key, result.timer));
+    if (result.timer !== stopwatchesRef.current.get(key)) changeStopwatches((cur) => new Map(cur).set(key, result.timer));
     return result.patch;
   };
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false); // a screenshot is being read: locked like during `반영`
   const tokens = useRef(createRequestTokens()).current;
   const locked = busy || reading;
+  const [bossPending, setBossPending] = useState<(BossMeasurement & { day: string })[]>([]);
+  const [outsideBosses, setOutsideBosses] = useState<(BossTarget & { day: string })[]>([]);
+  const bossResultsSeen = useRef(new Set<string>());
+  const characterHint = useRef<{ day: string; id: string }>(null);
+  const targets = useMemo<BossTarget[]>(() => [view.weekly, view.monthly].flatMap((period) =>
+    period.groups.flatMap(({ character, bosses }) => bosses.map((todo) => ({
+      todoId: todo.id, title: todo.title, character: character.name,
+      characterId: character.id, imageUrl: todo.bossImageUrl,
+    })))), [view]);
+  const maySetTime = (id: string) => {
+    const saved = base.todos[id];
+    const pending = draft.todos[id];
+    return !!saved && !saved.is_done && saved.minutes === null && !locked
+      && !pending?.done && pending?.minutes === undefined
+      && pending?.startedAt === undefined && pending?.endedAt === undefined
+      && !stopwatchesRef.current.get(timerKey(id));
+  };
+  const attachMeasurement = (measurement: BossMeasurement, target: BossTarget) => {
+    if (!maySetTime(target.todoId)) return false;
+    changeStopwatches((cur) => new Map(cur).set(timerKey(target.todoId), measuredStopwatch(measurement)));
+    if (!dayData?.stored?.picks.some((pick) => pick.todo_id === target.todoId)) {
+      setOutsideBosses((current) => current.some((item) => item.day === base.today && item.todoId === target.todoId)
+        ? current : [...current, { ...target, day: base.today }]);
+    }
+    return true;
+  };
+  const capture = useAutoBossCapture(!edit && !!dayData?.stored && dayData.today === base.today, (measurement) => {
+    const key = `${base.today}:${measurement.id}`;
+    if (bossResultsSeen.current.has(key)) return;
+    bossResultsSeen.current.add(key);
+    const hint = characterHint.current;
+    const target = automaticTarget(bossTargets(measurement, targets), hint?.day === base.today ? hint.id : undefined);
+    if (!target || !attachMeasurement(measurement, target)) {
+      setBossPending((current) => [...current, { ...measurement, day: base.today }]);
+    }
+  });
+  const dismissMeasurement = (id: string) => setBossPending((current) => current.filter((item) => item.id !== id));
+  const assignMeasurement = (id: string, todoId: string) => {
+    const measurement = bossPending.find((item) => item.id === id && item.day === base.today);
+    if (!measurement) return;
+    const target = manualBossTargets(measurement, targets).find((candidate) => candidate.todoId === todoId);
+    if (!target || !attachMeasurement(measurement, target)) return;
+    characterHint.current = { day: base.today, id: target.characterId };
+    dismissMeasurement(id);
+  };
+  const autoBoss = {
+    ...capture,
+    toggle: () => {
+      if (capture.status === "off" || capture.status === "error") characterHint.current = null;
+      capture.toggle();
+    },
+    pending: bossPending.filter((item) => item.day === base.today).map((item) => ({
+      id: item.id, seconds: item.seconds, title: BOSS_NAMES[item.boss],
+      options: manualBossTargets(item, targets).filter((target) => maySetTime(target.todoId)),
+    })),
+    outside: outsideBosses.filter((item) => item.day === base.today
+      && !dayData?.stored?.picks.some((pick) => pick.todo_id === item.todoId)
+      && targets.some((target) => target.todoId === item.todoId)
+      && stopwatches.has(timerKey(item.todoId))),
+    assign: assignMeasurement,
+    dismiss: dismissMeasurement,
+  };
+
   const reader = useMemo(() => ({ begin: () => { setReading(true); return tokens.begin(); }, isCurrent: tokens.isCurrent, end: () => setReading(false) }), [tokens]);
   useEffect(() => () => tokens.cancel(), [tokens]); // unmounted: a late result is discarded
   useEffect(() => { tokens.cancel(); }, [edit, tokens]); // the mode changed: so is the draft's context
@@ -259,7 +330,7 @@ export function HomeScreen({ owner, week, reg, catalog, icons, jobs, edit: editP
         ) : (
           <WeekView
             data={view} edits={{ base, setDraft: setD, failed, finishTiming }} colors={colors} rank={rank} onEdit={() => go("edit")} pick={planner.pickMode(dayOpen)}
-            panel={(ctx) => <DayPanel icons={icons} planner={planner} data={dayData} loading={dayLoading} failed={dayFailed} onRetry={loadDay} open={dayOpen} onToggle={() => setDayOpen((o) => !o)} colors={colors} ctx={ctx} timers={timers} />}
+            panel={(ctx) => <DayPanel icons={icons} planner={planner} data={dayData} loading={dayLoading} failed={dayFailed} onRetry={loadDay} open={dayOpen} onToggle={() => setDayOpen((o) => !o)} colors={colors} ctx={ctx} timers={timers} autoBoss={autoBoss} />}
           />
         )}
       </div>
