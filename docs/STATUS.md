@@ -3,7 +3,7 @@
 > The first thing a new agent reads after `AGENTS.md`. Keep it short and true. Owned by the Orchestrator. The long task 6 status is archived in `docs/history/status-task6-and-early-task7-2026-12-04.md`.
 
 - **Phase:** ALEPH task 7 (accounts, sessions, access control) in progress. Task 6 is submitted and frozen.
-- **Last updated:** 2026-12-05 by Codex (Orchestrator).
+- **Last updated:** 2026-12-06 by Codex (Orchestrator).
 
 ## Summary
 
@@ -25,7 +25,8 @@ This repository (`T07-plan-do-see`) is the task 6 diary extended for task 7. Tas
 
 ## Work in flight
 
-- The owner approved releasing unknown boss timing, initial recommendation ordering and daily plan reordering together with the check-icon button height adjustment (`0100fb3` on `feat/day-plan-30-minute-order`). The check-icon buttons use the neighboring toolbar buttons' 40 px height. The owner requested skipping tests for this release. Earlier verification included a build, 632 database-independent checks, local recording replays and PostgreSQL checks of order persistence and version history. The local sample is at `http://127.0.0.1:10616/local-planner`. Additional boss identification is deferred until new recordings are supplied. See ADR 0015.
+- The Implementer is working on `feat/daily-plan-capture-followups` in the Paseo worktree of the same name. Scope: visible capture state, adding and removing bosses in today's plan, plan fold animation, weekly clear times in seconds, and finished stopwatch behavior. Persistent boss matching and Lucid/Will phase timing are parked until the owner provides recordings.
+- Unknown boss timing, initial recommendation ordering, daily plan reordering and the 40 px check-button alignment were released in `574033e` on `main`. The owner requested skipping tests for that release. Earlier verification included a build, 632 database-independent checks, local recording replays and PostgreSQL checks of order persistence and version history. See ADR 0015.
 - Standalone boss timer prototype on `feat/boss-timer-prototype` (`ae1effd`) in the sibling worktree `T07-boss-timer-prototype`. Start it from that worktree with `node scripts/maple-boss-timer/server.mjs <path-to-private-boss-timer-fixtures>` to serve `http://127.0.0.1:10595/`. The recognizer samples once a second and confirms clears in the selected boss's reward map. It can recover a missed opening from the selected combat map and a consistent countdown whose first reading exceeds five minutes. Nine standalone tests passed, including the 21 private screenshots and the simulated five-minute collision. Three offline recording replays started mid-fight and finished within one second of the corresponding opening-based estimate. The map references were calibrated on the supplied screenshots. Firefox verification was skipped for that change per the human. The five-day run remains parked.
 - Day-plan timing integration was implemented on `feat/boss-timer-day-plan` (`9363be3`) in `T07-boss-timer-day-plan`. The UI worktree `T07-boss-timer-day-plan-ui` is clean at `f3e1191`; its changes are included in the integration. The integration fills the existing stopwatch for a confirmed target, groups off-plan runs under their character, and presents unresolved measurements for explicit assignment. The production build, 622 database-independent Vitest checks and nine prototype checks passed, with three existing fixture tests skipped. The 18 database test suites require the isolated Neon configuration. Ego-browser verified placement, controls, pending assignment and the unchanged plan count using fake diary data. Its screenshot call timed out. Offline recordings confirmed two clears and the exclusion of a practice run. Live shared-screen and DB-backed checks remain unverified; the dev/test credentials are absent. The human approved merging and publishing this feature, and both local preview servers were stopped.
 
@@ -80,4 +81,5 @@ This repository (`T07-plan-do-see`) is the task 6 diary extended for task 7. Tas
 - 2026-12-05: approved grouping the daily plan into 30-minute chunks of whole runs, reordering planned bosses by drag, and matching the daily plan card tint and icon size to the regular cards.
 - 2026-12-05: restricted 30-minute packing to initial automatic recommendations. Show one reorderable row per character and allow moves across previous time boundaries. The human also directed agents to stop using Aside.
 - 2026-12-05: approved matching the height of the check-icon buttons to neighboring controls and releasing the current planner changes without a new test run.
+- 2026-12-06: approved showing screen recognition status, editing the remaining bosses in today's saved plan, retaining the plan fold animation, showing saved clear times in the current week, and keeping finished stopwatch results colored and protected from accidental restarts. Recording-dependent work stays parked.
 - Task 6 decisions: `docs/history/decision-log-2026-11.md` and the archived status.
