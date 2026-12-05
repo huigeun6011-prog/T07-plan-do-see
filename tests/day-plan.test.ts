@@ -120,6 +120,12 @@ describe("daily plans", () => {
     });
   });
 
+  it("requires sequence data to validate a numbered free chunk", async () => {
+    const { task } = await setup();
+    await expect(confirm([{ ...pick(task.id), blockNo: 1 }])).rejects.toMatchObject({ field: "picks" });
+    await expect(getDayPlan(sql, OWNER_A, day)).resolves.toBeNull();
+  });
+
   it("reorders an active owner's unfinished picks and keeps prior versions and baselines", async () => {
     const character = await createCharacter(sql, OWNER_A, "Hero");
     const base = { character_id: character.id, reward_meso: 0, party_size: 1, target_count: 2, doping: "쌀먹", period_kind: "weekly" } as const;

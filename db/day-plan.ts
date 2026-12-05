@@ -168,6 +168,7 @@ async function writeDayPlan(
       throw new ValidationError("block_level", "Choose block level 2 or 3.");
     }
     const sequence = pick.sequence;
+    if (pick.blockNo != null && level === null && !sequence) throw new ValidationError("picks", INVALID_PICKS);
     const mustDo = pick.mustDo ?? null;
     if (mustDo !== null && (mustDo !== "first" && mustDo !== "any" && mustDo !== "last" || !sequence)) {
       throw new ValidationError("picks", INVALID_PICKS);

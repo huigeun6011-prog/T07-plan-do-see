@@ -218,6 +218,10 @@ describe("database owner access", () => {
         .resolves.toEqual({ conflict: true });
       await expect(dayPlan.reviseDayPlan(sql, owner, { ...other.input, today: day, expectedVersionId: own.daily.id }, now))
         .rejects.toMatchObject({ field: "picks" });
+      await expect(dayPlan.reorderDayPlan(sql, owner, { today: day, expectedVersionId: other.daily.id, order: [own.todo.id] }, now))
+        .resolves.toEqual({ conflict: true });
+      await expect(dayPlan.reorderDayPlan(sql, owner, { today: day, expectedVersionId: own.daily.id, order: [other.todo.id] }, now))
+        .rejects.toMatchObject({ field: "picks" });
       await expect(dayPlan.getDayPlan(sql, owner, day)).resolves.toMatchObject({
         plan: { id: own.daily.id }, picks: [{ todo_id: own.todo.id }],
       });

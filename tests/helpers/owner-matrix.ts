@@ -7,7 +7,7 @@ export const matrix = {
     "createCharacter", "listCharacters", "getCharacter", "renameCharacter",
     "setCharacterOrder", "setCharacterColor", "hideCharacter",
   ],
-  "day-plan": ["confirmDayPlan", "reviseDayPlan", "getDayPlan", "getDayPlanHistory", "setPickMissReason"],
+  "day-plan": ["confirmDayPlan", "reviseDayPlan", "reorderDayPlan", "getDayPlan", "getDayPlanHistory", "setPickMissReason"],
   entries: ["createEntry", "editEntry", "deleteEntry", "getActiveEntry", "setEntryOrder", "listEntries", "getEntryHistory"],
   "entry-limits": ["checkBossSlots", "lockBossCharacters"],
   export: ["buildExport", "buildResponse"],
