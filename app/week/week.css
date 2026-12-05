@@ -401,7 +401,6 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-dayx { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .3s var(--bar-ease); }
 .pd-dayx[data-open="1"] { grid-template-rows: 1fr; }
 .pd-dayxin { min-height: 0; overflow: hidden; }
-@media (prefers-reduced-motion: reduce) { .pd-dayx { transition: none; } }
 
 /* ===== day panel on the home ===== */
 .pd .pd-daybar { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-height: 44px; padding: 0 14px; border-radius: 0; border: 0; background: none; }
@@ -410,7 +409,6 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-daybar[aria-expanded="true"] .pd-chev { transform: rotate(180deg); }
 .pd-daychip { font-size: .95rem; }
 .pd-cell[data-done="true"] .pd-pickno { opacity: .45; }
-@media (prefers-reduced-motion: reduce) { .pd-daybar .pd-chev { transition: none; } }
 
 .pd-dayhead { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .pd-bosscapture { display: flex; align-items: center; gap: 4px; padding: 0 8px 0 0; }
