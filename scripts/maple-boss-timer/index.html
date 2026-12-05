@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>메이플 보스 자동 측정 테스트</title>
+<style>
+  :root { color-scheme: light; font: 16px/1.55 system-ui, sans-serif; color: #29283a; background: #f8f7f4; }
+  main { max-width: 720px; margin: 48px auto; padding: 0 16px; }
+  h1 { margin: 0; font-size: 1.75rem; }
+  p { margin: 8px 0 20px; }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  button, select { font: inherit; color: inherit; background: #fff; border: 1px solid #d6d1e4; border-radius: 8px; padding: 7px 12px; }
+  button { background: #e1dcf6; cursor: pointer; }
+  button:disabled { cursor: default; opacity: .55; }
+  :focus-visible { outline: 3px solid #6655ad; outline-offset: 2px; }
+  dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(138px, 1fr)); gap: 8px; margin: 16px 0; }
+  dl div { background: #fff; border: 1px solid #e4e0de; border-radius: 9px; padding: 10px 12px; }
+  dt { font-size: .86rem; color: #595769; }
+  dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; }
+  video { display: block; width: 100%; max-height: 44vh; aspect-ratio: 16 / 9; background: #29283a; border-radius: 9px; }
+  #status { min-height: 1.55em; margin: 14px 0 0; }
+  .note { color: #535263; font-size: .9rem; }
+</style>
+<main>
+  <h1>메이플 보스 자동 측정</h1>
+  <p>보스를 고르고, 메이플이 켜진 모니터 전체를 공유한 뒤 입장하세요.</p>
+  <div class="controls">
+    <label for="boss">보스</label>
+    <select id="boss">
+      <option value="limbo">노말 림보</option>
+      <option value="karing">노말 카링</option>
+      <option value="hyungseong">노말 흉성</option>
+    </select>
+    <button id="start" type="button" disabled>화면 공유</button>
+    <button id="stop" type="button" disabled>공유 종료</button>
+  </div>
+  <p id="status" role="status">준비 중</p>
+  <dl>
+    <div><dt>화면 타이머</dt><dd id="remaining">—</dd></div>
+    <div><dt>확인한 맵</dt><dd id="map">—</dd></div>
+    <div><dt>클리어 시간</dt><dd id="result">—</dd></div>
+    <div><dt>판독한 화면</dt><dd id="samples">0</dd></div>
+  </dl>
+  <video id="preview" muted playsinline aria-label="공유 화면 미리보기"></video>
+  <p class="note">2560×1440 게임 화면 기준 · 약 1초 간격으로 판독 · 영상은 이 탭에서만 처리</p>
+</main>
+<script type="module" src="/page.js"></script>
+</html>
