@@ -17,7 +17,7 @@ import type { RegistrationData } from "../register/types";
 import { allCharacterColors } from "../../lib/ui/summary-chart";
 import { draftProblem, entriesOf, ownersOf } from "../../lib/ui/edit-model";
 import { finishStopwatch, toggleStopwatch, type Stopwatch } from "../../lib/ui/exec";
-import { automaticTarget, BOSS_NAMES, bossTargets, measuredStopwatch, type BossMeasurement, type BossTarget } from "../../lib/ui/auto-boss-measurement";
+import { automaticTarget, BOSS_NAMES, bossTargets, manualBossTargets, measuredStopwatch, type BossMeasurement, type BossTarget } from "../../lib/ui/auto-boss-measurement";
 import { useAutoBossCapture } from "./useAutoBossCapture";
 import { Spinner } from "../components/Spinner";
 import { SignOutButton } from "../auth/SignOutButton";
@@ -176,7 +176,7 @@ export function HomeScreen({ owner, week, reg, catalog, icons, jobs, edit: editP
   const assignMeasurement = (id: string, todoId: string) => {
     const measurement = bossPending.find((item) => item.id === id && item.day === base.today);
     if (!measurement) return;
-    const target = bossTargets(measurement, targets).find((candidate) => candidate.todoId === todoId);
+    const target = manualBossTargets(measurement, targets).find((candidate) => candidate.todoId === todoId);
     if (!target || !attachMeasurement(measurement, target)) return;
     characterHint.current = { day: base.today, id: target.characterId };
     dismissMeasurement(id);
@@ -189,7 +189,7 @@ export function HomeScreen({ owner, week, reg, catalog, icons, jobs, edit: editP
     },
     pending: bossPending.filter((item) => item.day === base.today).map((item) => ({
       id: item.id, seconds: item.seconds, title: BOSS_NAMES[item.boss],
-      options: bossTargets(item, targets).filter((target) => maySetTime(target.todoId)),
+      options: manualBossTargets(item, targets).filter((target) => maySetTime(target.todoId)),
     })),
     outside: outsideBosses.filter((item) => item.day === base.today
       && !dayData?.stored?.picks.some((pick) => pick.todo_id === item.todoId)
@@ -330,7 +330,7 @@ export function HomeScreen({ owner, week, reg, catalog, icons, jobs, edit: editP
         ) : (
           <WeekView
             data={view} edits={{ base, setDraft: setD, failed, finishTiming }} colors={colors} rank={rank} onEdit={() => go("edit")} pick={planner.pickMode(dayOpen)}
-            panel={(ctx) => <DayPanel icons={icons} planner={planner} data={dayData} loading={dayLoading} failed={dayFailed} onRetry={loadDay} open={dayOpen} onToggle={() => setDayOpen((o) => !o)} colors={colors} ctx={ctx} timers={timers} {...{ autoBoss }} />}
+            panel={(ctx) => <DayPanel icons={icons} planner={planner} data={dayData} loading={dayLoading} failed={dayFailed} onRetry={loadDay} open={dayOpen} onToggle={() => setDayOpen((o) => !o)} colors={colors} ctx={ctx} timers={timers} autoBoss={autoBoss} />}
           />
         )}
       </div>

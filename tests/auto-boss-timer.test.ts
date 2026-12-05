@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { BossScreenTracker, readBossScreen } from "../lib/ui/auto-boss-screen";
-import { automaticTarget, bossTargets, measuredStopwatch, type BossMeasurement, type BossTarget } from "../lib/ui/auto-boss-measurement";
+import { automaticTarget, bossTargets, manualBossTargets, measuredStopwatch, type BossMeasurement, type BossTarget } from "../lib/ui/auto-boss-measurement";
 import { emptyDraft, setTodoProgress, toChanges, type Baseline } from "../lib/ui/draft";
 import { finishStopwatch } from "../lib/ui/exec";
 
@@ -73,6 +73,16 @@ describe("daily plan auto stopwatch", () => {
     expect(automaticTarget(bossTargets(clear, [hoyoung, ...others, adela]), undefined)).toBeUndefined();
     expect(automaticTarget(bossTargets(clear, [hoyoung, ...others, adela]), hoyoung.characterId)).toEqual(hoyoung);
     expect(automaticTarget(bossTargets(clear, [adela, hoyoung]), "99")).toBeUndefined();
+  });
+
+  it("offers matching boss difficulties for explicit assignment when difficulty was unconfirmed", () => {
+    const hard = { ...adela, todoId: "99", title: "하드 림보" };
+    const karing = { ...adela, todoId: "98", title: "노멀 카링" };
+    const unknown = { ...clear, normal: false };
+    expect(automaticTarget(bossTargets(unknown, [hard]), adela.characterId)).toBeUndefined();
+    expect(manualBossTargets(unknown, [hard, karing, adela, hoyoung])).toEqual([hard, adela, hoyoung]);
+    expect(manualBossTargets(unknown, [karing])).toEqual([]);
+    expect(manualBossTargets(clear, [hard, karing, adela, hoyoung])).toEqual([adela, hoyoung]);
   });
 
   it("keeps a measured stopwatch outside the draft until the existing completion action", () => {

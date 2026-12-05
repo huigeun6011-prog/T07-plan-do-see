@@ -24,15 +24,19 @@ export type BossTarget = {
   imageUrl: string | null;
 };
 
-export function targetBoss(title: string): Boss | undefined {
-  if (difficultyBadge(title)?.letter !== "N") return undefined;
+function targetBoss(title: string): Boss | undefined {
   const name = displayName(title);
   if (name === "흉성") return "hyungseong";
   return (Object.keys(BOSS_NAMES) as Boss[]).find((boss) => BOSS_NAMES[boss] === name);
 }
 
 export function bossTargets(measurement: BossMeasurement, targets: readonly BossTarget[]) {
-  return measurement.normal ? targets.filter((target) => targetBoss(target.title) === measurement.boss) : [];
+  return measurement.normal ? manualBossTargets(measurement, targets) : [];
+}
+
+export function manualBossTargets(measurement: BossMeasurement, targets: readonly BossTarget[]) {
+  return targets.filter((target) => targetBoss(target.title) === measurement.boss
+    && (!measurement.normal || difficultyBadge(target.title)?.letter === "N"));
 }
 
 export function automaticTarget(targets: readonly BossTarget[], characterHint: string | undefined) {
