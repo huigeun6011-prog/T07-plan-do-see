@@ -120,10 +120,10 @@ describe("daily plans", () => {
     });
   });
 
-  it("requires sequence data to validate a numbered free chunk", async () => {
+  it("stores a free pick without a block number from an older preview", async () => {
     const { task } = await setup();
-    await expect(confirm([{ ...pick(task.id), blockNo: 1 }])).rejects.toMatchObject({ field: "picks" });
-    await expect(getDayPlan(sql, OWNER_A, day)).resolves.toBeNull();
+    await confirm([{ ...pick(task.id), blockNo: 1 }]);
+    expect((await getDayPlan(sql, OWNER_A, day))?.picks[0]).toMatchObject({ block_no: null, block_level: null });
   });
 
   it("reorders an active owner's unfinished picks and keeps prior versions and baselines", async () => {
@@ -138,6 +138,8 @@ describe("daily plans", () => {
     const { plan } = await confirmDayPlan(sql, OWNER_A, confirmPayload(recommend(remaining, [], 30), 30, "recommended"), now);
     await completeTodo(sql, OWNER_A, done, now, { units: 2 });
     await setPickMissReason(sql, OWNER_A, plan.id, alpha, "Snapshot note");
+    await sql`UPDATE plan_pick SET block_no = CASE WHEN todo_id = ${alpha} THEN 1 ELSE 2 END
+      WHERE owner_id = ${OWNER_A} AND plan_id = ${plan.id}`;
     const original = (await getDayPlan(sql, OWNER_A, day))!.picks;
     const positions = original.map((p) => p.todo_id === alpha ? beta : p.todo_id === beta ? alpha : done);
     const reorder = { today: day, expectedVersionId: plan.id, order: positions };
@@ -150,6 +152,7 @@ describe("daily plans", () => {
     const [before, after] = await getDayPlanHistory(sql, OWNER_A, day);
     expect(before.picks).toEqual(original);
     expect(after.picks.map((p) => p.todo_id)).toEqual(positions);
+    expect(after.picks.every((p) => p.block_no === null)).toBe(true);
     expect(after.picks.find((p) => p.todo_id === alpha)).toMatchObject({ units_before: 1, miss_reason: "Snapshot note" });
     expect(after.picks.find((p) => p.todo_id === done)).toMatchObject({ units_before: 0, units_today: 2, planned_units: 2 });
   });

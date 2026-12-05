@@ -113,8 +113,7 @@ function validateSequence(picks: SequencePick[]): void {
       if (pick.block_level !== null || (pick.is_boss && pick.preview_level !== 1)) throw invalid();
       continue;
     }
-    if (pick.block_level === null ? pick.is_boss && pick.preview_level !== 1
-      : pick.preview_level! > pick.block_level || (!pick.is_boss && pick.preview_level === 1)) throw invalid();
+    if (pick.block_level === null || pick.preview_level! > pick.block_level || (!pick.is_boss && pick.preview_level === 1)) throw invalid();
     const block = blocks.get(pick.block_no);
     if (block) {
       if (prev?.block_no !== pick.block_no || block[0].segment_no !== pick.segment_no ||
@@ -124,10 +123,6 @@ function validateSequence(picks: SequencePick[]): void {
   }
   for (const block of blocks.values()) {
     const used = block.reduce((sum, p) => sum + p.preview_unit_minutes! * p.planned_units, 0);
-    if (block[0].block_level === null) {
-      if (block.length > 1 && used > DAY_PLAN.BLOCK_MINUTES) throw invalid();
-      continue;
-    }
     const high = block.filter((p) => p.is_boss && p.preview_level! > 1);
     const lengths = high.map((p) => p.preview_unit_minutes! * p.planned_units);
     const longest = Math.max(0, ...lengths);
@@ -168,7 +163,6 @@ async function writeDayPlan(
       throw new ValidationError("block_level", "Choose block level 2 or 3.");
     }
     const sequence = pick.sequence;
-    if (pick.blockNo != null && level === null && !sequence) throw new ValidationError("picks", INVALID_PICKS);
     const mustDo = pick.mustDo ?? null;
     if (mustDo !== null && (mustDo !== "first" && mustDo !== "any" && mustDo !== "last" || !sequence)) {
       throw new ValidationError("picks", INVALID_PICKS);
@@ -180,7 +174,7 @@ async function writeDayPlan(
       todo_id: validateId(pick.todoId, "todo_id"),
       position: positiveInteger(pick.position, "position"),
       planned_units: positiveInteger(pick.plannedUnits, "planned_units"),
-      block_no: pick.blockNo == null ? null : positiveInteger(pick.blockNo, "block_no"),
+      block_no: pick.blockNo == null || level === null ? null : positiveInteger(pick.blockNo, "block_no"),
       block_level: level,
       must_do: mustDo,
       segment_no: sequence ? positiveInteger(sequence.segment, "segment_no") : null,
@@ -321,9 +315,11 @@ export async function reorderDayPlan(sql: SqlClient, owner: OwnerId, input: Reor
   const order = input.order.map((id) => validateId(id, "todo_id"));
   const stored = await getDayPlan(sql, owner, today);
   if (!stored || stored.plan.id !== version) return { conflict: true };
-  if (!reorderedDayPicks(stored.picks, order)) throw new ValidationError("picks", "같은 묶음에서 미완료 항목의 순서만 바꿀 수 있습니다.");
+  const reordered = reorderedDayPicks(stored.picks, order);
+  if (!reordered) throw new ValidationError("picks", "같은 캐릭터에서 미완료 항목의 순서만 바꿀 수 있습니다.");
   const changed = stored.picks.filter((pick, i) => order[i] !== pick.todo_id).map((pick) => pick.todo_id);
   if (!changed.length) return { plan: stored.plan };
+  const positions = reordered.map(({ todo_id, position, block_no, block_level }) => ({ todo_id, position, block_no, block_level }));
   const { startsAt } = periodFor("daily", instant);
   const [, , [inserted]] = await sql.transaction((tx) => [
     tx`SELECT id FROM todo WHERE owner_id = ${owner} AND id = ANY(${changed}::bigint[]) ORDER BY id FOR UPDATE`,
@@ -353,12 +349,13 @@ export async function reorderDayPlan(sql: SqlClient, owner: OwnerId, input: Reor
       ), new_picks AS (
         INSERT INTO plan_pick (owner_id, plan_id, todo_id, position, block_no, block_level, planned_units,
           units_before, planned_minutes, doping, title, character_id, created_at, segment_no, must_do, is_boss, miss_reason)
-        SELECT p.owner_id, p.id, old.todo_id, requested.position, old.block_no, old.block_level, old.planned_units,
+        SELECT p.owner_id, p.id, old.todo_id, requested.position, requested.block_no, requested.block_level, old.planned_units,
           old.units_before, old.planned_minutes, old.doping, old.title, old.character_id, p.created_at,
           old.segment_no, old.must_do, old.is_boss, old.miss_reason
         FROM new_plan p
         JOIN plan_pick old ON old.owner_id = p.owner_id AND old.plan_id = ${version}
-        JOIN unnest(${order}::bigint[]) WITH ORDINALITY AS requested(todo_id, position) ON requested.todo_id = old.todo_id
+        JOIN jsonb_to_recordset(${JSON.stringify(positions)}::jsonb)
+          AS requested(todo_id bigint, position int, block_no int, block_level smallint) ON requested.todo_id = old.todo_id
       )
       SELECT * FROM new_plan
     `,

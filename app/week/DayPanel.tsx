@@ -19,7 +19,6 @@ import { confirmDayPlanAction, loadDayPlanHistoryAction, reorderDayPlanAction, r
 import type { WeekData, WeekTodo } from "./types";
 import { WeekTile, type PickMode, type WeekTileContext } from "./WeekView";
 import { SortableRow, SortableTile } from "./SortableRow";
-import { DAY_PLAN } from "../../lib/limits";
 
 export type DayLoad = { items: DopingItem[] | null; itemsProblem: string | null; stored: DayPlanDetail | null; today: string };
 
@@ -67,7 +66,16 @@ function PlanCards({ segments, names, colors, renderTile, outside, renderOutside
   return (
     <div className="pd-hl" role="region" aria-label="계획" tabIndex={0}>
       {sections.map(({ characterId, segment }, i) => {
-        const parts = segment ? segmentParts(segment) : [];
+        const runs = segment ? segmentParts(segment).flatMap((part) => part.runs) : [];
+        const byId = new Map<string, RunGroup & { id: string }>();
+        for (const group of groupUnits(runs)) {
+          const id = group.run.todoId;
+          const previous = byId.get(id);
+          if (previous) previous.count += group.count;
+          else byId.set(id, { ...group, id });
+        }
+        const groups = [...byId.values()];
+        const tile = (group: RunGroup) => renderTile(group, name ?? "");
         const color = colors.get(characterId);
         const name = names.get(characterId);
         const additions = lastSection.get(characterId) === i ? outside?.get(characterId) : undefined;
@@ -78,21 +86,11 @@ function PlanCards({ segments, names, colors, renderTile, outside, renderOutside
               {name && <b className="pd-segname" title={name}>{name}</b>}
               {segment && <span className="pd-segmin">{segmentTotalMinutes(segment)}{PLAN_TEXT.minutes}</span>}
             </header>
-            {!!parts.length && <div className="pd-hchunks">
-              {parts.map(({ runs, block }, partIndex) => {
-                const groups = groupUnits(runs).map((g) => ({ ...g, id: g.run.todoId }));
-                const minutes = Math.round(runs.reduce((sum, run) => sum + run.unitMinutes, 0));
-                const capacity = block?.capacityMinutes ?? DAY_PLAN.BLOCK_MINUTES;
-                const duration = minutes > capacity ? `${minutes}분` : `${minutes}/${capacity}분`;
-                const tile = (g: RunGroup) => renderTile(g, name ?? "");
-                return <div key={partIndex} className="pd-hchunk" role="group" aria-label={duration}>
-                  <span className="pd-hchunkmin">{duration}</span>
-                  {onMove && groups.length > 1
-                    ? <SortableRow id={`pd-day-${i}-${partIndex}`} live={groups} className="pd-hruns" body={tile} onMove={onMove}
-                      tile={(g) => <SortableTile key={g.id} id={g.id} className="pd-hrun pd-daydrag">{tile(g)}</SortableTile>} />
-                    : <div className="pd-hruns">{groups.map((g) => <div key={g.id} className="pd-hrun">{tile(g)}</div>)}</div>}
-                </div>;
-              })}
+            {!!groups.length && <div className="pd-hrow">
+              {onMove && groups.length > 1
+                ? <SortableRow id={`pd-day-${i}`} live={groups} className="pd-hruns" body={tile} onMove={onMove}
+                  tile={(g) => <SortableTile key={g.id} id={g.id} className="pd-hrun pd-daydrag">{tile(g)}</SortableTile>} />
+                : <div className="pd-hruns">{groups.map((g) => <div key={g.id} className="pd-hrun">{tile(g)}</div>)}</div>}
             </div>}
             {!!additions?.length && renderOutside && (
               <div className="pd-hruns pd-bossextras" data-divided={segment ? "1" : undefined} role="group" aria-label={name ? `${name}, 계획 밖 보스` : "계획 밖 보스"}>

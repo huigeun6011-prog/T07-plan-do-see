@@ -68,57 +68,67 @@ const items: DopingItem[] = [
 const bossRun = (id: string, minutes: number, meso: number, level: "쌀먹" | "콜렉터" | "풀도핑" = "콜렉터", characterId = "c1") =>
   ({ todoId: id, characterId, title: id, unitMinutes: minutes, units: 1, mesoPerUnit: meso, level, kind: "boss" as const });
 
-describe("30-minute plan chunks", () => {
+describe("recommendation packing and user order", () => {
   const durations = [20, 1, 1, 1, 1, 18, 8, 10];
   const runs = durations.map((minutes, i) => bossRun(String(i + 1), minutes, 1, "쌀먹"));
-  const plan = arrange(runs, items);
+  const recommended = recommend(runs, items, 60);
   const snapshots = (p: Plan) => confirmPayload(p, 60, "own").picks.map((pick): DayPlanPick => ({
     id: pick.todoId, plan_id: "p", todo_id: pick.todoId, position: pick.position, segment_no: pick.sequence!.segment,
     must_do: pick.mustDo ?? null, is_boss: pick.sequence!.kind === "boss", block_no: pick.blockNo ?? null, block_level: pick.blockLevel ?? null,
     planned_units: pick.plannedUnits, units_before: 0, planned_minutes: pick.sequence!.unitMinutes * pick.plannedUnits,
-    doping: "쌀먹", title: pick.todoId, character_id: "c1", miss_reason: null, created_at: "", entry_id: pick.todoId,
-    tags: [], done_n: 0, target_count: pick.plannedUnits, units_today: 0,
+    doping: ["쌀먹", "콜렉터", "풀도핑"][pick.sequence!.level - 1], title: pick.todoId, character_id: pick.sequence!.characterId,
+    miss_reason: null, created_at: "", entry_id: pick.todoId, tags: [], done_n: 0, target_count: pick.plannedUnits, units_today: 0,
   }));
   const chunks = (segments: Plan["segments"]) => segments.flatMap((segment) => segmentView(segment, items).cols.map((col) => col.minutes));
 
-  it("packs the eight full durations into two groups and preserves them after save", () => {
-    for (const p of [plan, recommend(runs, items, 60)]) {
-      const saved = snapshots(p);
-      expect(p.minutes).toBe(60);
-      expect(chunks(p.segments)).toEqual([30, 30]);
-      expect(new Set(saved.map((pick) => pick.block_no)).size).toBe(2);
-      expect(saved.map((pick) => pick.planned_minutes).sort((a, b) => a - b)).toEqual([...durations].sort((a, b) => a - b));
-      expect(chunks(segmentsFromPicks(saved, () => 0))).toEqual([30, 30]);
-    }
+  it("uses two full time groups for initial recommendations and preserves only their order on save", () => {
+    const saved = snapshots(recommended);
+    expect(recommended.minutes).toBe(60);
+    expect(chunks(recommended.segments)).toEqual([30, 30]);
+    expect(saved.every((pick) => pick.block_no === null)).toBe(true);
+    expect(saved.map((pick) => pick.planned_minutes).sort((a, b) => a - b)).toEqual([...durations].sort((a, b) => a - b));
+    const restored = segmentsFromPicks(saved, () => 0);
+    expect(chunks(restored)).toEqual([60]);
+    expect(planOrder({ ...recommended, segments: restored })).toEqual(planOrder(recommended));
+
+    const manual = arrange(runs, items);
+    expect(chunks(manual.segments)).toEqual([60]);
+    expect(planOrder(manual)).toEqual(runs.map((run) => run.todoId));
   });
 
-  it("keeps a long batch together and keeps an underfilled free boundary after moving a shorter run to the front", () => {
-    const batch = { ...bossRun("batch", 15, 1, "쌀먹"), units: 3 };
-    const uneven = arrange([batch, bossRun("first", 25, 1, "쌀먹"), bossRun("second", 15, 1, "쌀먹"),
-      bossRun("third", 15, 1, "쌀먹"), bossRun("short", 5, 1, "쌀먹")], items);
-    expect(chunks(uneven.segments)).toEqual([45, 30, 30]);
-    expect(snapshots(uneven).find((pick) => pick.todo_id === "batch")).toMatchObject({ planned_units: 3, planned_minutes: 45 });
-
-    const partial = arrange([bossRun("first", 24, 1, "쌀먹"), bossRun("second", 18, 1, "쌀먹"),
-      bossRun("third", 10, 1, "쌀먹"), bossRun("fourth", 7, 1, "쌀먹"), bossRun("last", 2, 1, "쌀먹")], items);
-    expect(chunks(partial.segments)).toEqual([26, 28, 7]);
-    const staged = moveDaySegments(partial.segments, "third", "second");
-    expect(planOrder({ ...partial, segments: staged })).toEqual(["first", "last", "third", "second", "fourth"]);
-    expect(chunks(segmentsFromPicks(snapshots({ ...partial, segments: staged }), () => 0))).toEqual([26, 28, 7]);
-  });
-
-  it("reorders within one chunk and protects completed positions, pins and membership", () => {
-    const saved = snapshots(plan);
-    const order = saved.map((pick) => pick.todo_id);
-    const [first, second, third] = order;
-    const staged = moveDaySegments(plan.segments, first, second);
-    const moved = planOrder({ ...plan, segments: staged });
-    expect(moved.slice(0, 2)).toEqual([second, first]);
-    expect(reorderedDayPicks(saved, moved)?.map((pick) => pick.todo_id)).toEqual(moved);
-    expect(moveDaySegments(plan.segments, first, third)).toBe(plan.segments);
-    expect(moveDaySegments(plan.segments, first, second, { [first]: "first" })).toBe(plan.segments);
+  it("moves across recommendation and legacy free groups, respecting pins, completions and character rows", () => {
+    const [first, second, third, ...rest] = planOrder(recommended);
+    const moved = [second, third, first, ...rest];
+    const staged = moveDaySegments(recommended.segments, first, third);
+    expect(planOrder({ ...recommended, segments: staged })).toEqual(moved);
+    const saved = snapshots(recommended).map((pick, i) => ({ ...pick, block_no: i < 2 ? 1 : 2 }));
+    const reordered = reorderedDayPicks(saved, moved);
+    expect(reordered?.map((pick) => pick.todo_id)).toEqual(moved);
+    expect(reordered?.every((pick) => pick.block_no === null)).toBe(true);
+    expect(moveDaySegments(recommended.segments, first, third, { [first]: "first" })).toBe(recommended.segments);
     expect(reorderedDayPicks(saved.map((pick) => pick.todo_id === first ? { ...pick, units_today: 1 } : pick), moved)).toBeNull();
-    expect(reorderedDayPicks(saved, [third, second, first, ...order.slice(3)])).toBeNull();
+
+    const separate = arrange([...runs, bossRun("other", 3, 1, "쌀먹", "c2")], items);
+    const picks = snapshots(separate);
+    const crossed = [...planOrder(separate)];
+    [crossed[0], crossed[crossed.length - 1]] = [crossed[crossed.length - 1], crossed[0]];
+    expect(reorderedDayPicks(picks, crossed)).toBeNull();
+  });
+
+  it("retains doping requirements after one boss moves between two previously separate blocks", () => {
+    const plan = arrange([bossRun("alpha", 15, 1), bossRun("beta", 15, 1), bossRun("last", 20, 1)], items);
+    const original = snapshots(plan);
+    const [first, second, third] = original;
+    expect(first.block_no).not.toBe(second.block_no);
+    expect(second.block_no).toBe(third.block_no);
+    const moved = moveDaySegments(plan.segments, first.todo_id, second.todo_id);
+    const movedPlan = { ...plan, segments: moved };
+    const expected = [second.todo_id, first.todo_id, third.todo_id];
+    expect(planOrder(movedPlan)).toEqual(expected);
+    const result = snapshots(movedPlan);
+    expect(result.map((pick) => pick.block_no)).toEqual([1, 2, 3]);
+    expect(result.map((pick) => pick.block_level)).toEqual([2, 2, 2]);
+    expect(reorderedDayPicks(original, expected)).toEqual(result);
   });
 });
 

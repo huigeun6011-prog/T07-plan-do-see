@@ -359,9 +359,7 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-hl { min-width: 0; display: flex; gap: 12px; align-items: flex-start; overflow-x: auto; padding: 3px 2px 8px; }
 .pd-hl:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .pd-hseg { flex: none; display: grid; width: max-content; gap: 8px; border-radius: var(--r-card); background: var(--card); border: 2px solid var(--cc, var(--line)); }
-.pd-hchunks { display: flex; gap: 10px; padding: 0 12px 10px; }
-.pd-hchunk + .pd-hchunk { border-left: 1px solid var(--line); padding-left: 10px; }
-.pd-hchunkmin { display: block; text-align: end; color: var(--dim); font-size: .72rem; font-variant-numeric: tabular-nums; }
+.pd-hrow { padding: 0 12px 10px; }
 .pd-segmin { font-size: .8rem; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pd-segname { font-weight: 800; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9em; }
 .pd-hruns { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 10px; }
