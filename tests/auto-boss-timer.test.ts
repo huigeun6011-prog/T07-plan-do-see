@@ -16,7 +16,7 @@ function combatStart(tracker: BossScreenTracker, practice?: boolean) {
 }
 
 function reward(tracker: BossScreenTracker, second: number, remaining: number, normal = true) {
-  return tracker.observe({ time: t(second), remaining, rewardBoss: "limbo", normal });
+  return tracker.observe({ time: t(second), remaining, rewardBoss: "limbo", difficulty: normal ? "N" : undefined });
 }
 
 function unmapped(tracker: BossScreenTracker, second: number, remaining: number | null, blackout = false) {
@@ -29,9 +29,108 @@ const adela: BossTarget = {
 const hoyoung: BossTarget = {
   todoId: "12", title: "노멀 림보", characterId: "2", character: "호영", imageUrl: null,
 };
-const clear: BossMeasurement = { id: "limbo:0", boss: "limbo", normal: true, seconds: 127, endedAt: t(127) };
+const clear: BossMeasurement = { id: "limbo:0", boss: "limbo", difficulty: "N", seconds: 127, endedAt: t(127) };
+
+function lucidCombat(tracker: BossScreenTracker, second: number, remaining: number | null, lucidPhase: 1 | 2, practice?: boolean) {
+  return tracker.observe({ time: t(second), remaining, combatBoss: "lucid", lucidPhase, difficulty: "H", practice });
+}
+
+function lucidTower(tracker: BossScreenTracker, second: number, remaining: number) {
+  return tracker.observe({ time: t(second), remaining, rewardBoss: "lucid", difficulty: "H" });
+}
 
 describe("daily plan auto stopwatch", () => {
+  it("measures one Lucid clear through both five-second transitions and the decimal countdown", () => {
+    const tracker = new BossScreenTracker();
+    expect(lucidTower(tracker, 4046, 598).recognition).toEqual({ phase: "waiting" });
+    lucidCombat(tracker, 4051, 1197, 1);
+    lucidCombat(tracker, 4052, 1196, 1);
+    for (const [second, remaining] of [[4097, 4], [4098, 3], [4101, 0]]) {
+      expect(lucidCombat(tracker, second, remaining, 1).measurement).toBeUndefined();
+    }
+    unmapped(tracker, 4103, null, true);
+    lucidCombat(tracker, 4105, 1143, 2);
+    lucidCombat(tracker, 4114, 1134, 2);
+    expect(lucidCombat(tracker, 4115, null, 2).measurement).toBeUndefined();
+    expect(lucidCombat(tracker, 4127, null, 2).measurement).toBeUndefined();
+    expect(lucidCombat(tracker, 4128, 4, 2).measurement).toBeUndefined();
+    expect(lucidCombat(tracker, 4129, 3, 2).measurement).toBeUndefined();
+    expect(lucidTower(tracker, 4134, 294)).toMatchObject({
+      recognition: { phase: "reward", boss: "lucid" }, measurement: undefined,
+    });
+    expect(lucidTower(tracker, 4135, 293).measurement)
+      .toMatchObject({ boss: "lucid", difficulty: "H", seconds: 80, endedAt: t(4128), estimated: false });
+    expect(lucidTower(tracker, 4136, 292).measurement).toBeUndefined();
+  });
+
+  it("requires Lucid's observed first-phase opening and rejects the same named lobby", () => {
+    const missed = new BossScreenTracker();
+    lucidCombat(missed, 60, 1199, 2);
+    lucidCombat(missed, 61, 1198, 2);
+    lucidTower(missed, 70, 299);
+    expect(lucidTower(missed, 71, 298).measurement).toBeUndefined();
+
+    const lobby = new BossScreenTracker();
+    lucidCombat(lobby, 1, 1199, 1);
+    lucidCombat(lobby, 2, 1198, 1);
+    lucidCombat(lobby, 60, 1140, 2);
+    expect(lucidTower(lobby, 70, 599).recognition).toEqual({ phase: "waiting" });
+    lucidTower(lobby, 370, 299);
+    expect(lucidTower(lobby, 371, 298).measurement).toBeUndefined();
+
+    const unrelatedPhase = new BossScreenTracker();
+    lucidCombat(unrelatedPhase, 1, 1199, 1);
+    lucidCombat(unrelatedPhase, 2, 1198, 1);
+    lucidCombat(unrelatedPhase, 60, 1199, 2);
+    lucidCombat(unrelatedPhase, 61, 1198, 2);
+    lucidTower(unrelatedPhase, 70, 299);
+    expect(lucidTower(unrelatedPhase, 71, 298).measurement).toBeUndefined();
+  });
+
+  it("keeps a Lucid practice excluded across the unreadable third-phase timer", () => {
+    const tracker = new BossScreenTracker();
+    lucidCombat(tracker, 1, 1199, 1);
+    lucidCombat(tracker, 2, 1198, 1);
+    lucidCombat(tracker, 65, 1135, 2);
+    lucidCombat(tracker, 70, null, 2, true);
+    lucidCombat(tracker, 84, 4, 2);
+    lucidTower(tracker, 90, 294);
+    expect(lucidTower(tracker, 91, 293).measurement).toBeUndefined();
+  });
+
+  it("leaves same-map resets pending with the observed boss and difficulty", () => {
+    const tracker = new BossScreenTracker();
+    const hilla = (second: number, remaining: number) => tracker.observe({
+      time: t(second), remaining, combatBoss: "verusHilla", difficulty: "H", sameMapClear: true,
+    });
+    hilla(1, 1199);
+    hilla(2, 1198);
+    expect(hilla(80, 300).measurement).toBeUndefined();
+    const { measurement } = hilla(81, 299);
+    expect(measurement).toMatchObject({ boss: "verusHilla", difficulty: "H", unverifiedClear: true, seconds: 80 });
+    const target = { ...adela, title: "하드 진힐라" };
+    expect(bossTargets(measurement!, [target])).toEqual([]);
+    expect(manualBossTargets(measurement!, [target])).toEqual([target]);
+  });
+
+  it("requires exact difficulty and leaves multiple matching characters pending", () => {
+    const extreme = { ...adela, title: "익스트림 스우" };
+    const hard = { ...hoyoung, title: "하드 스우" };
+    const secondExtreme = { ...hoyoung, title: "익스트림 스우" };
+    const measurement: BossMeasurement = { ...clear, boss: "lotus", difficulty: "X" };
+    expect(automaticTarget(bossTargets(measurement, [hard, extreme]))).toEqual(extreme);
+    expect(automaticTarget(bossTargets(measurement, [hard, extreme, secondExtreme]))).toBeUndefined();
+    expect(bossTargets({ ...measurement, estimated: true }, [extreme])).toEqual([]);
+
+    const tracker = new BossScreenTracker();
+    tracker.observe({ time: t(1), remaining: 1199, combatBoss: "lotus", difficulty: "H" });
+    tracker.observe({ time: t(2), remaining: 1198, combatBoss: "lotus", difficulty: "H" });
+    tracker.observe({ time: t(99), remaining: 299, rewardBoss: "lotus", difficulty: "X" });
+    const clearWithConflict = tracker.observe({ time: t(100), remaining: 298, rewardBoss: "lotus", difficulty: "X" }).measurement;
+    expect(clearWithConflict).toMatchObject({ boss: "lotus", difficulty: undefined });
+    expect(bossTargets(clearWithConflict!, [extreme])).toEqual([]);
+  });
+
   it("labels recognized maps without feeding unreadable timers to measurement", () => {
     const tracker = new BossScreenTracker();
     expect(tracker.observe({ time: t(0), remaining: 300 }).recognition).toEqual({ phase: "waiting" });
@@ -53,15 +152,15 @@ describe("daily plan auto stopwatch", () => {
     expect(lin(tracker, 33, 1167).obscured).toBe(false);
     expect(reward(tracker, 910, 290).measurement).toBeUndefined();
     expect(reward(tracker, 911, 290).measurement).toBeUndefined();
-    expect(reward(tracker, 912, 288).measurement).toMatchObject({ boss: "limbo", seconds: 900, endedAt: t(900), normal: true });
+    expect(reward(tracker, 912, 288).measurement).toMatchObject({ boss: "limbo", seconds: 900, endedAt: t(900), difficulty: "N" });
     expect(reward(tracker, 913, 287).measurement).toBeUndefined();
   });
 
   it("does not use the last boss's start for a different reward map", () => {
     const tracker = new BossScreenTracker();
     combatStart(tracker);
-    expect(tracker.observe({ time: t(90), remaining: 299, rewardBoss: "karing", normal: true }).measurement).toBeUndefined();
-    expect(tracker.observe({ time: t(91), remaining: 298, rewardBoss: "karing", normal: true }).measurement).toBeUndefined();
+    expect(tracker.observe({ time: t(90), remaining: 299, rewardBoss: "karing", difficulty: "N" }).measurement).toBeUndefined();
+    expect(tracker.observe({ time: t(91), remaining: 298, rewardBoss: "karing", difficulty: "N" }).measurement).toBeUndefined();
     expect(reward(tracker, 100, 295).measurement).toBeUndefined();
     expect(reward(tracker, 101, 294).measurement).toBeUndefined();
   });
@@ -76,7 +175,7 @@ describe("daily plan auto stopwatch", () => {
     lin(tracker, 106, 1194);
     reward(tracker, 150, 300, false);
     const unknown = reward(tracker, 151, 299, false).measurement;
-    expect(unknown).toMatchObject({ normal: false, seconds: 50 });
+    expect(unknown).toMatchObject({ difficulty: undefined, seconds: 50 });
     expect(bossTargets(unknown!, [adela])).toEqual([]);
   });
 
@@ -89,7 +188,7 @@ describe("daily plan auto stopwatch", () => {
     expect(unmapped(tracker, 701, 300).measurement).toBeUndefined();
     expect(unmapped(tracker, 702, 300).measurement).toBeUndefined();
     const { measurement } = unmapped(tracker, 703, 298);
-    expect(measurement).toMatchObject({ boss: undefined, normal: false, seconds: 701, endedAt: t(701), estimated: false });
+    expect(measurement).toMatchObject({ boss: undefined, difficulty: undefined, seconds: 701, endedAt: t(701), estimated: false });
     expect(unmapped(tracker, 704, 297).measurement).toBeUndefined();
   });
 
@@ -98,9 +197,9 @@ describe("daily plan auto stopwatch", () => {
     combatStart(tracker);
     unmapped(tracker, 200, 300);
     const pending = unmapped(tracker, 201, 299).measurement;
-    expect(pending).toMatchObject({ boss: undefined, normal: false });
+    expect(pending).toMatchObject({ boss: undefined, difficulty: undefined });
     reward(tracker, 215, 285);
-    expect(reward(tracker, 216, 284).measurement).toMatchObject({ id: pending!.id, boss: "limbo", normal: true, seconds: 200 });
+    expect(reward(tracker, 216, 284).measurement).toMatchObject({ id: pending!.id, boss: "limbo", difficulty: "N", seconds: 200 });
   });
 
   it("requires two ticking exit readings for a one-frame combat opening and ignores a 10-minute lobby", () => {
@@ -166,17 +265,15 @@ describe("daily plan auto stopwatch", () => {
       { ...adela, todoId: "99", title: "하드 림보" },
       { ...adela, todoId: "98", title: "노멀 카링" },
     ];
-    expect(automaticTarget(bossTargets(clear, [...others, adela]), undefined)).toEqual(adela);
-    expect(automaticTarget(bossTargets(clear, [hoyoung, ...others, adela]), undefined)).toBeUndefined();
-    expect(automaticTarget(bossTargets(clear, [hoyoung, ...others, adela]), hoyoung.characterId)).toEqual(hoyoung);
-    expect(automaticTarget(bossTargets(clear, [adela, hoyoung]), "99")).toBeUndefined();
+    expect(automaticTarget(bossTargets(clear, [...others, adela]))).toEqual(adela);
+    expect(automaticTarget(bossTargets(clear, [hoyoung, ...others, adela]))).toBeUndefined();
   });
 
   it("offers matching boss difficulties for explicit assignment when difficulty was unconfirmed", () => {
     const hard = { ...adela, todoId: "99", title: "하드 림보" };
     const karing = { ...adela, todoId: "98", title: "노멀 카링" };
-    const unknown = { ...clear, normal: false };
-    expect(automaticTarget(bossTargets(unknown, [hard]), adela.characterId)).toBeUndefined();
+    const unknown = { ...clear, difficulty: undefined };
+    expect(automaticTarget(bossTargets(unknown, [hard]))).toBeUndefined();
     expect(manualBossTargets(unknown, [hard, karing, adela, hoyoung])).toEqual([hard, adela, hoyoung]);
     expect(manualBossTargets(unknown, [karing])).toEqual([]);
     expect(manualBossTargets(clear, [hard, karing, adela, hoyoung])).toEqual([adela, hoyoung]);
@@ -185,13 +282,15 @@ describe("daily plan auto stopwatch", () => {
   it("makes any eligible registered boss available to an unnamed measurement and accepts an edited duration", () => {
     const hard = { ...adela, todoId: "99", title: "하드 데미안" };
     const targets = [hard, adela, hoyoung];
-    const unknown = { ...clear, boss: undefined, normal: false, estimated: true };
+    const unknown = { ...clear, boss: undefined, difficulty: undefined, estimated: true };
     expect(bossTargets(unknown, targets)).toEqual([]);
     expect(manualBossTargets(unknown, targets)).toEqual(targets);
     expect(formatBossDuration(127)).toBe("2:07");
     expect(parseBossDuration("0:00")).toBe(0);
     expect(parseBossDuration("20:00")).toBe(1200);
     expect(parseBossDuration("20:01")).toBeUndefined();
+    expect(parseBossDuration("20:45", "lucid")).toBe(1245);
+    expect(parseBossDuration("20:46", "lucid")).toBeUndefined();
     expect(parseBossDuration("3:60")).toBeUndefined();
     const seconds = parseBossDuration("2:18")!;
     expect(measuredStopwatch({ ...unknown, seconds })).toMatchObject({ elapsedMs: 138_000, startedAt: t(-11) });
@@ -229,5 +328,5 @@ it.skipIf(!fixtures)("recognizes the live diary's normal reward masks without co
     () => Buffer.from(sample.practice, "base64"),
   ));
   expect(recognized.some((reading) => reading.practice)).toBe(false);
-  expect(recognized.filter((reading) => reading.normal).map((reading) => reading.rewardBoss)).toEqual(expected);
+  expect(recognized.filter((reading) => reading.difficulty === "N").map((reading) => reading.rewardBoss)).toEqual(expected);
 });

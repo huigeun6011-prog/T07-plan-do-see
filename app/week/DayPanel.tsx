@@ -10,7 +10,7 @@ import { PLAN_TEXT } from "../../lib/ui/plan-text";
 import { keepRecommendation, planAvailability, segmentTotalMinutes, buildDayRuns, chipText, remainingMustDos, remainingRevisionPicks, keepRevisionOrder, pickDone, plannedMesoPerUnit, recommendRuns, confirmPayload, cyclePick, picksFromPlan, planOrder, runsFromPicks, segmentsFromPicks, historyDefaultId, storedPickState, tapMeaning, type Picks, type RunGroup, groupUnits, moveDaySegments, reorderedDayPicks, unitsDoneToday } from "../../lib/ui/day";
 import { koMessage } from "../../lib/ui/messages";
 import { formatMesoOk } from "../../lib/ui/meso";
-import { BOSS_NAMES, formatBossDuration, parseBossDuration, type BossTarget } from "../../lib/ui/auto-boss-measurement";
+import { BOSS_NAMES, formatBossDuration, parseBossDuration, type Boss, type BossTarget } from "../../lib/ui/auto-boss-measurement";
 import type { ScreenRecognition } from "../../lib/ui/auto-boss-screen";
 import { remainingUnits } from "../../lib/week-logic";
 import { Spinner } from "../components/Spinner";
@@ -42,7 +42,7 @@ export type AutoBossPanel = {
   message?: string;
   recognition?: ScreenRecognition;
   pending: readonly {
-    id: string; seconds: number; title?: string; estimated?: boolean;
+    id: string; boss?: Boss; seconds: number; title?: string; estimated?: boolean;
     options: readonly BossTarget[];
   }[];
   assign: (measurementId: string, todoId: string, duration: string) => void;
@@ -598,7 +598,7 @@ function BossMeasurementRow({ result, assign, interact, dismiss }: {
   const [characterId, setCharacterId] = useState("");
   const [todoId, setTodoId] = useState("");
   const duration = editedTime ?? formatBossDuration(result.seconds);
-  const validTime = parseBossDuration(duration) !== undefined;
+  const validTime = parseBossDuration(duration, result.boss) !== undefined;
   const characters = new Map(result.options.map(({ characterId, character }) => [characterId, character]));
   const bosses = result.options.filter((option) => option.characterId === characterId);
   const selected = bosses.some((option) => option.todoId === todoId) ? todoId : "";

@@ -139,7 +139,6 @@ export function HomeScreen({ owner, week, reg, catalog, icons, jobs, edit: editP
   const [bossPending, setBossPending] = useState<(BossMeasurement & { day: string })[]>([]);
   const [outsideBosses, setOutsideBosses] = useState<(BossTarget & { day: string })[]>([]);
   const bossResultState = useRef(new Map<string, "pending" | "interacting" | "closed">());
-  const characterHint = useRef<{ day: string; id: string }>(null);
   const targets = useMemo<BossTarget[]>(() => [view.weekly, view.monthly].flatMap((period) =>
     period.groups.flatMap(({ character, bosses }) => bosses.map((todo) => ({
       todoId: todo.id, title: todo.title, character: character.name,
@@ -175,8 +174,7 @@ export function HomeScreen({ owner, week, reg, catalog, icons, jobs, edit: editP
     const key = measurementKey(measurement.id);
     const state = bossResultState.current.get(key);
     if (state === "closed") return;
-    const hint = characterHint.current;
-    const target = automaticTarget(bossTargets(measurement, targets), hint?.day === base.today ? hint.id : undefined);
+    const target = automaticTarget(bossTargets(measurement, targets));
     // A recognized reward can upgrade a pending result. Keep any row the
     // user is already editing, and never reopen a dismissed or linked result.
     if (state !== "interacting" && target && attachMeasurement(measurement, target)) {
@@ -191,21 +189,16 @@ export function HomeScreen({ owner, week, reg, catalog, icons, jobs, edit: editP
   }, dismissMeasurement);
   const assignMeasurement = (id: string, todoId: string, duration: string) => {
     const measurement = bossPending.find((item) => item.id === id && item.day === base.today);
-    const seconds = parseBossDuration(duration);
+    const seconds = parseBossDuration(duration, measurement?.boss);
     if (!measurement || seconds === undefined) return;
     const target = manualBossTargets(measurement, targets).find((candidate) => candidate.todoId === todoId);
     if (!target || !attachMeasurement({ ...measurement, seconds }, target)) return;
-    characterHint.current = { day: base.today, id: target.characterId };
     dismissMeasurement(id);
   };
   const autoBoss = {
     ...capture,
-    toggle: () => {
-      if (capture.status === "off" || capture.status === "error") characterHint.current = null;
-      capture.toggle();
-    },
     pending: bossPending.filter((item) => item.day === base.today).map((item) => ({
-      id: item.id, seconds: item.seconds, title: item.boss && BOSS_NAMES[item.boss], estimated: item.estimated,
+      id: item.id, boss: item.boss, seconds: item.seconds, title: item.boss && BOSS_NAMES[item.boss], estimated: item.estimated,
       options: manualBossTargets(item, targets).filter((target) => maySetTime(target.todoId)),
     })),
     outside: outsideBosses.filter((item) => item.day === base.today
