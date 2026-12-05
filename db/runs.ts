@@ -1,5 +1,5 @@
 import type { OwnerId } from "./owner";
-import { minutesFromTimes } from "../lib/run-minutes";
+import { minutesFromActiveSeconds, minutesFromTimes } from "../lib/run-minutes";
 import type { NeonQueryFunctionInTransaction } from "@neondatabase/serverless";
 import { type SqlClient, violatesConstraint } from "./client";
 import { serializeTodo, type TodoState, type TodoStateRow } from "./todos";
@@ -14,6 +14,7 @@ type RunRow = RunDetails & {
   todo_id: string;
   run_date: string;
   units: number;
+  actual_seconds: number | null;
   miss_reason: string | null;
   done: boolean;
   use_yn: "Y" | "N";
@@ -96,10 +97,15 @@ export async function completeTodo(
         ON CONFLICT (todo_id, run_date) WHERE use_yn = 'Y'
         DO UPDATE SET done = true, units = COALESCE(${details.units}::int, run_record.units),
           actual_minutes = COALESCE(EXCLUDED.actual_minutes, run_record.actual_minutes),
+          actual_seconds = CASE WHEN COALESCE(${details.units}::int, run_record.units) IS DISTINCT FROM run_record.units
+            OR EXCLUDED.actual_minutes IS NOT NULL
+            OR COALESCE(EXCLUDED.started_at, run_record.started_at) IS DISTINCT FROM run_record.started_at
+            OR COALESCE(EXCLUDED.ended_at, run_record.ended_at) IS DISTINCT FROM run_record.ended_at
+            THEN NULL ELSE run_record.actual_seconds END,
           started_at = COALESCE(EXCLUDED.started_at, run_record.started_at),
           ended_at = COALESCE(EXCLUDED.ended_at, run_record.ended_at)
         WHERE run_record.owner_id = ${owner}
-        RETURNING id, todo_id, run_date::text, units, actual_minutes, started_at, ended_at, miss_reason, done, use_yn, created_at
+        RETURNING id, todo_id, run_date::text, units, actual_minutes, actual_seconds, started_at, ended_at, miss_reason, done, use_yn, created_at
       `,
       tx`SELECT * FROM todo_state WHERE owner_id = ${owner} AND id = ${id}`,
     ], { isolationLevel: "ReadCommitted" });
@@ -125,7 +131,7 @@ async function uncompleteWithMode(sql: SqlClient, owner: OwnerId, id: string, da
     lockTodoRunTarget(tx, owner, id),
     tx`
       WITH updated AS (
-        UPDATE run_record SET done = false
+        UPDATE run_record SET done = false, actual_seconds = NULL
         WHERE owner_id = ${owner} AND todo_id = ${id} AND use_yn = 'Y' AND done AND run_date = ${day}
           AND ${tx.unsafe(RUN_MODE_SQL)} = ${mode}
         RETURNING id
@@ -147,7 +153,7 @@ export async function uncompleteTodo(sql: SqlClient, owner: OwnerId, todoId: str
   const day = validateRunDate(runDate);
   if (mode !== undefined) return uncompleteWithMode(sql, owner, id, day, mode);
   const rows = await sql`
-    UPDATE run_record SET done = false
+    UPDATE run_record SET done = false, actual_seconds = NULL
     WHERE owner_id = ${owner} AND todo_id = ${id} AND run_date = ${day} AND use_yn = 'Y' AND done
       AND EXISTS (SELECT 1 FROM todo t WHERE t.id = run_record.todo_id AND t.owner_id = ${owner})
     RETURNING id
@@ -163,14 +169,14 @@ export async function setRunMinutes(
   const actualMinutes = validateRunMinutes(minutes);
   if (now && day < todaySeoul(now)) throw new ValidationError("run_date", LOCKED_RUN_MESSAGE);
   const [row] = await sql`
-    UPDATE run_record SET actual_minutes = ${actualMinutes}
+    UPDATE run_record SET actual_minutes = ${actualMinutes}, actual_seconds = NULL
     WHERE owner_id = ${owner} AND todo_id = ${id} AND run_date = ${day} AND use_yn = 'Y'
       AND EXISTS (
         SELECT 1 FROM todo t LEFT JOIN game_character c ON c.id = t.character_id AND c.owner_id = ${owner}
         WHERE t.id = run_record.todo_id AND t.owner_id = ${owner}
           AND (${now === undefined} OR (t.use_yn = 'Y' AND (t.character_id IS NULL OR c.use_yn = 'Y')))
       )
-    RETURNING id, todo_id, run_date::text, units, actual_minutes, started_at, ended_at, miss_reason, done, use_yn, created_at
+    RETURNING id, todo_id, run_date::text, units, actual_minutes, actual_seconds, started_at, ended_at, miss_reason, done, use_yn, created_at
   ` as RunRow[];
   return row ? serializeRun(row) : null;
 }
@@ -192,6 +198,7 @@ function parseRunTimestamp(value: string | null, field: "started_at" | "ended_at
 
 export async function setRunTimes(
   sql: SqlClient, owner: OwnerId, todoId: string, day: string, startedAt: string | null, endedAt: string | null, now: Date,
+  measuredSeconds?: number,
 ): Promise<boolean> {
   const id = validateId(todoId, "todo_id");
   const date = validateRunDate(day);
@@ -209,7 +216,14 @@ export async function setRunTimes(
   if (end !== undefined && end > now.getTime() + 2 * minute) {
     throw new ValidationError("ended_at", "종료 시각이 서버 시간보다 2분 넘게 앞서 있습니다. 기기의 시계를 확인하세요.");
   }
-  const minutes = minutesFromTimes(started, ended); // the same rule as the browser (lib/run-minutes.ts)
+  if (measuredSeconds !== undefined) {
+    if (!Number.isSafeInteger(measuredSeconds) || measuredSeconds < 0
+      || start === undefined || end === undefined || measuredSeconds > Math.floor((end - start) / 1000)) {
+      throw new ValidationError("actual_seconds", "측정한 시간을 확인하세요.");
+    }
+  }
+  const seconds = measuredSeconds ?? null;
+  const minutes = seconds === null ? minutesFromTimes(started, ended) : minutesFromActiveSeconds(seconds);
   const [result] = await sql`
     WITH target AS (
       SELECT r.id FROM run_record r
@@ -217,13 +231,18 @@ export async function setRunTimes(
       LEFT JOIN game_character c ON c.id = t.character_id AND c.owner_id = ${owner}
       WHERE r.owner_id = ${owner} AND r.todo_id = ${id} AND r.run_date = ${date} AND r.use_yn = 'Y'
         AND (t.character_id IS NULL OR c.use_yn = 'Y')
+        AND (${seconds}::int IS NULL OR r.done)
     ), updated AS (
       UPDATE run_record SET started_at = ${started}, ended_at = ${ended},
-        actual_minutes = COALESCE(actual_minutes, ${minutes}::int)
+        actual_minutes = CASE WHEN ${seconds}::int IS NOT NULL THEN ${minutes}::int ELSE COALESCE(actual_minutes, ${minutes}::int) END,
+        actual_seconds = ${seconds}::int
       WHERE owner_id = ${owner} AND id = (SELECT id FROM target) AND use_yn = 'Y'
+        AND (${seconds}::int IS NULL OR done)
         AND (started_at IS DISTINCT FROM ${started}::timestamptz
           OR ended_at IS DISTINCT FROM ${ended}::timestamptz
-          OR (actual_minutes IS NULL AND ${minutes}::int IS NOT NULL))
+          OR (actual_minutes IS NULL AND ${minutes}::int IS NOT NULL)
+          OR (${seconds}::int IS NOT NULL AND
+            (actual_seconds IS DISTINCT FROM ${seconds}::int OR actual_minutes IS DISTINCT FROM ${minutes}::int)))
       RETURNING id
     )
     SELECT EXISTS (SELECT 1 FROM target) AS found, EXISTS (SELECT 1 FROM updated) AS changed
@@ -239,11 +258,11 @@ export async function setRunDetails(
   const day = validateRunDate(runDate);
   const details = validateRunDetails(input);
   const [row] = await sql`
-    UPDATE run_record SET actual_minutes = ${details.actual_minutes},
+    UPDATE run_record SET actual_minutes = ${details.actual_minutes}, actual_seconds = NULL,
       started_at = ${details.started_at}, ended_at = ${details.ended_at}
     WHERE owner_id = ${owner} AND todo_id = ${id} AND run_date = ${day} AND use_yn = 'Y'
       AND EXISTS (SELECT 1 FROM todo t WHERE t.id = run_record.todo_id AND t.owner_id = ${owner})
-    RETURNING id, todo_id, run_date::text, units, actual_minutes, started_at, ended_at, miss_reason, done, use_yn, created_at
+    RETURNING id, todo_id, run_date::text, units, actual_minutes, actual_seconds, started_at, ended_at, miss_reason, done, use_yn, created_at
   ` as RunRow[];
   return row ? serializeRun(row) : null;
 }
@@ -263,7 +282,7 @@ export async function deleteRun(sql: SqlClient, owner: OwnerId, todoId: string, 
 export async function listRuns(sql: SqlClient, owner: OwnerId, todoId: string): Promise<Run[]> {
   const id = validateId(todoId, "todo_id");
   const rows = await sql`
-    SELECT id, todo_id, run_date::text, units, actual_minutes, started_at, ended_at, miss_reason, done, use_yn, created_at
+    SELECT id, todo_id, run_date::text, units, actual_minutes, actual_seconds, started_at, ended_at, miss_reason, done, use_yn, created_at
     FROM run_record WHERE owner_id = ${owner} AND todo_id = ${id} AND use_yn = 'Y'
       AND EXISTS (SELECT 1 FROM todo t WHERE t.id = run_record.todo_id AND t.owner_id = ${owner})
     ORDER BY run_date

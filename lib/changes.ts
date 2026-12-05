@@ -23,7 +23,7 @@ export type Change =
   | { op: "todo.done"; todoId: string; done: boolean; runDate: string }
   | { op: "todo.units"; todoId: string; units: number; runDate: string }
   | { op: "todo.minutes"; todoId: string; runDate: string; minutes: number | null }
-  | { op: "run.times"; todoId: string; runDate: string; startedAt: string | null; endedAt: string | null }
+  | { op: "run.times"; todoId: string; runDate: string; startedAt: string | null; endedAt: string | null; seconds?: number }
   | { op: "pick.miss"; planId: string; todoId: string; reason: string | null }
   | { op: "todo.miss"; todoId: string; reason: string | null }
   | { op: "retro.decide"; planId: string; changes: { entryId: string; entryVersionId: string; minutes: number }[] };

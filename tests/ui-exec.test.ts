@@ -34,12 +34,12 @@ describe("day stopwatch", () => {
     const paused = toggleStopwatch(running, sec(70));
     expect(stopwatchView(paused, sec(150), 2)).toEqual({ time: "01:10", tone: "paused" });
     expect(finishStopwatch(paused, sec(150))?.patch).toEqual({
-      startedAt: at.toISOString(), endedAt: new Date(sec(70)).toISOString(), minutes: 1,
+      startedAt: at.toISOString(), endedAt: new Date(sec(70)).toISOString(), seconds: 70,
     });
     const resumed = toggleStopwatch(paused, sec(190));
     expect(stopwatchView(resumed, sec(240), 2)).toEqual({ time: "02:00", tone: "running" });
     expect(finishStopwatch(resumed, sec(270))?.patch).toEqual({
-      startedAt: at.toISOString(), endedAt: new Date(sec(270)).toISOString(), minutes: 3,
+      startedAt: at.toISOString(), endedAt: new Date(sec(270)).toISOString(), seconds: 150,
     });
   });
 
@@ -56,14 +56,15 @@ describe("day stopwatch", () => {
     const sent = toChanges(draft, base);
     expect(sent.map((k) => k.change)).toEqual([
       { op: "todo.done", todoId: "t1", runDate: base.today, done: true },
-      { op: "run.times", todoId: "t1", runDate: base.today, startedAt: at.toISOString(), endedAt: new Date(sec(210)).toISOString() },
-      { op: "todo.minutes", todoId: "t1", runDate: base.today, minutes: 2 },
+      { op: "run.times", todoId: "t1", runDate: base.today, startedAt: at.toISOString(), endedAt: new Date(sec(210)).toISOString(), seconds: 90 },
     ]);
     expect(afterApply(draft, sent, {}, base).todos).toEqual({});
     // Reset removes only the local timer. A subsequent unmeasured recheck writes ordinary progress.
     expect(finishStopwatch(undefined, sec(500))).toBeUndefined();
     expect(ops(setTodoProgress(undone, base, "t1", { done: true }))).toEqual(["todo.done"]);
-    expect(ops(checked)).toEqual(["todo.done", "run.times", "todo.minutes"]);
+    expect(ops(checked)).toEqual(["todo.done", "run.times"]);
+    expect(setTodo(checked, base, "t1", { minutes: 4 }).todos.t1.seconds).toBeUndefined();
+    expect(setTodo(checked, base, "t1", clearTimesPatch()).todos.t1.seconds).toBeUndefined();
   });
 
   it("keeps ordinary cumulative clicks as unit changes, including a wrap to zero", () => {

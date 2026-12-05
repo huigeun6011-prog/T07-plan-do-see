@@ -151,6 +151,7 @@ CREATE TABLE IF NOT EXISTS run_record (
   CHECK (started_at IS NULL OR ended_at IS NULL OR ended_at >= started_at)
 );
 ALTER TABLE run_record ADD COLUMN IF NOT EXISTS owner_id text;
+ALTER TABLE run_record ADD COLUMN IF NOT EXISTS actual_seconds int CHECK (actual_seconds >= 0);
 CREATE INDEX IF NOT EXISTS run_record_owner_idx ON run_record (owner_id);
 CREATE UNIQUE INDEX IF NOT EXISTS run_one_per_day ON run_record (todo_id, run_date) WHERE use_yn = 'Y';
 

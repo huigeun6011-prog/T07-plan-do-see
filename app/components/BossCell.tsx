@@ -46,21 +46,24 @@ function MemoMark({ memo, left }: { memo: string; left: boolean }) {
 }
 
 // Boss or mission cell: no box. Framed image (letter placeholder without one), reward text under it, check badge when done.
-export function BossCell({ title, label, kind, monthly, done, count, times, minutes, reward, imageUrl, cut, busy, locked, earlier, mark, expanded, pressed, pizza, memo, party, doping, picked, pickNo, planDone, onClick }: {
+export function BossCell({ title, label, kind, monthly, done, count, times, minutes, clearTime, reward, imageUrl, cut, busy, locked, earlier, mark, expanded, pressed, pizza, memo, party, doping, picked, pickNo, planDone, onClick }: {
   title: string; label: string; kind: "boss" | "mission" | "other"; monthly: boolean; done: boolean; count?: string; times?: number; minutes?: number | null;
+  clearTime?: string;
   reward: CellReward | null; imageUrl: string | null; cut?: boolean; busy?: boolean; locked?: boolean; earlier?: boolean; mark?: CellMark;
   expanded?: boolean; pressed?: boolean; pizza?: { target: number; floor: number; units: number }; memo?: string; party?: number; doping?: string | null; picked?: boolean; pickNo?: number; planDone?: boolean; onClick: () => void;
 }) {
+  const [showClearTime, setShowClearTime] = useState(false);
   const letter = cellLetters(title);
   const level = kind === "boss" ? dopingLevel(doping) : "쌀먹";
   const crystal = monthly ? "crystal_4001929_monthly.png" : "crystal_4001928_weekly.png";
+  const clock = <svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="7" r="4" /><path d="M6 7V4.8M4.5 1.2h3" /></svg>;
   const cell = (
     <button
       type="button" className="pd-cell" data-picked={picked ? "1" : undefined} data-kind={kind} data-done={done} data-day={done ? (locked || earlier ? "earlier" : "today") : undefined} data-monthly={monthly ? "1" : undefined} data-cut={cut ? "1" : undefined} data-mark={mark}
       aria-pressed={pressed} aria-expanded={expanded} aria-disabled={locked || undefined} aria-label={label} title={label} disabled={busy} onClick={locked ? undefined : onClick}
     >
       <span className="pd-tm" aria-hidden="true">
-        {minutes ? <><svg viewBox="0 0 12 12"><circle cx="6" cy="7" r="4" /><path d="M6 7V4.8M4.5 1.2h3" /></svg>{minutes}분</> : null}
+        {!clearTime && minutes ? <>{clock}{minutes}분</> : null}
       </span>
       <span className="pd-ico" data-n={letter.length > 1 ? 2 : 1} data-d={kind === "boss" ? difficultyKey(title) ?? undefined : undefined} data-p={kind === "mission" ? (monthly ? "m" : "w") : undefined}>
         {pizza ? <Pizza letter={letter} {...pizza} /> : imageUrl ? <img src={imageUrl} alt="" width={50} height={50} /> : <span aria-hidden="true">{letter}</span>}
@@ -90,5 +93,15 @@ export function BossCell({ title, label, kind, monthly, done, count, times, minu
     </button>
   );
   const note = memo?.trim() && !done ? memo : ""; // a done cell shows the check badge in the same corner
-  return note ? <span className="pd-cellwrap">{cell}<MemoMark memo={note} left={!!mark} /></span> : cell;
+  return note || clearTime ? (
+    <span className="pd-cellwrap">
+      {clearTime && <button type="button" className="pd-tm pd-cleartime"
+        aria-label={showClearTime ? `${title}, ${clearTime}, 예상 시간 보기` : `${title}, 실제 소요 시간 보기`}
+        onClick={() => setShowClearTime(!showClearTime)}>
+        {clock}{showClearTime ? clearTime : minutes ? `${minutes}분` : null}
+      </button>}
+      {cell}
+      {note && <MemoMark memo={note} left={!!mark} />}
+    </span>
+  ) : cell;
 }

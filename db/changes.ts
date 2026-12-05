@@ -179,7 +179,7 @@ export async function applyChanges(
       }
       case "run.times": {
         const day = runDate(change.runDate);
-        return { changed: await setRunTimes(sql, owner, await todoId(change.todoId), day, change.startedAt, change.endedAt, now) };
+        return { changed: await setRunTimes(sql, owner, await todoId(change.todoId), day, change.startedAt, change.endedAt, now, change.seconds) };
       }
       case "pick.miss":
         return { changed: await setPickMissReason(sql, owner, change.planId, await todoId(change.todoId), change.reason) };

@@ -211,7 +211,7 @@ describe("daily plan auto stopwatch", () => {
 
     const patch = finishStopwatch(timer, t(140))?.patch;
     const edited = setTodoProgress(draft, base, adela.todoId, { done: true }, patch);
-    expect(toChanges(edited, base).map(({ change }) => change.op)).toEqual(["todo.done", "run.times", "todo.minutes"]);
+    expect(toChanges(edited, base).map(({ change }) => change)).toMatchObject([{ op: "todo.done" }, { op: "run.times", seconds: 127 }]);
     expect(edited.todos[adela.todoId]).toMatchObject(patch!);
   });
 });

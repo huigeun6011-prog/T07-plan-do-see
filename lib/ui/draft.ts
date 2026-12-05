@@ -2,7 +2,7 @@ import type { Change, EntryFields } from "../changes";
 
 // The browser-side draft: nothing is sent until `반영`. Pure helpers, no React.
 // startedAt/endedAt: run times typed with the start/stop buttons (null = clear); they are sent only together with the check.
-export type TodoDraft = { done?: boolean; units?: number; minutes?: number | null; startedAt?: string | null; endedAt?: string | null };
+export type TodoDraft = { done?: boolean; units?: number; minutes?: number | null; seconds?: number; startedAt?: string | null; endedAt?: string | null };
 export type NewChar = { tempId: string; name: string; color: string | null };
 export type NewEntry = { tempId: string; ownerId: string; fields: EntryFields };
 
@@ -85,9 +85,9 @@ export function toChanges(draft: Draft, base: Baseline): Keyed[] {
     // Times and typed minutes need a run record: they go out only when the todo is (being) recorded today.
     const recorded = t.done === true || (t.units ?? b.today_units) > 0 || (t.done === undefined && b.is_done);
     if (recorded && (t.startedAt !== undefined || t.endedAt !== undefined)) {
-      push(`run.times:${todoId}`, { op: "run.times", todoId, runDate, startedAt: t.startedAt ?? null, endedAt: t.endedAt ?? null });
+      push(`run.times:${todoId}`, { op: "run.times", todoId, runDate, startedAt: t.startedAt ?? null, endedAt: t.endedAt ?? null, ...(t.seconds !== undefined && { seconds: t.seconds }) });
     }
-    if (recorded && t.minutes !== undefined && t.minutes !== b.minutes) push(`todo.minutes:${todoId}`, { op: "todo.minutes", todoId, runDate, minutes: t.minutes });
+    if (recorded && t.seconds === undefined && t.minutes !== undefined && t.minutes !== b.minutes) push(`todo.minutes:${todoId}`, { op: "todo.minutes", todoId, runDate, minutes: t.minutes });
   }
   // Reasons for planned picks that were not done (only against today's stored plan, and only when the text changed).
   for (const [todoId, m] of Object.entries(draft.pickMiss ?? {})) {
@@ -168,7 +168,12 @@ export function afterApply(draft: Draft, applied: Keyed[], ids: Record<string, s
       case "run.times": {
         const t = d.todos[c.todoId];
         if (!t) break;
-        if ((t.startedAt ?? null) === c.startedAt && (t.endedAt ?? null) === c.endedAt) { delete t.startedAt; delete t.endedAt; }
+        if ((t.startedAt ?? null) === c.startedAt && (t.endedAt ?? null) === c.endedAt
+          && t.seconds === c.seconds) {
+          delete t.startedAt;
+          delete t.endedAt;
+          delete t.seconds;
+        }
         if (!Object.keys(t).length) delete d.todos[c.todoId];
         break;
       }
@@ -208,6 +213,7 @@ export function setTodo(draft: Draft, base: Baseline, todoId: string, patch: Tod
   const b = base.todos[todoId];
   const stale = isStaleTodo(draft, todoId, base.today); // an earlier day's check is replaced by today's click
   const t: TodoDraft = { ...(stale ? {} : draft.todos[todoId]), ...patch };
+  if (patch.seconds === undefined && ("minutes" in patch || "startedAt" in patch || "endedAt" in patch)) delete t.seconds;
   for (const k of Object.keys(t) as (keyof TodoDraft)[]) if (t[k] === undefined) delete t[k]; // an undefined value removes the key
   if (b) {
     if (t.done === b.is_done) delete t.done;
@@ -229,9 +235,12 @@ export function setTodoProgress(
   draft: Draft, base: Baseline, todoId: string, progress: { done: boolean } | { units: number }, timing?: TodoDraft,
 ): Draft {
   // Undo drops pending measurements. The existing saved run is handled by the regular progress change.
-  const times = ("done" in progress ? !progress.done : progress.units === 0)
-    ? { startedAt: undefined, endedAt: undefined, minutes: undefined }
-    : timing;
+  const pending = draft.todos[todoId];
+  const undo = "done" in progress ? !progress.done : progress.units === 0
+    || (pending?.seconds !== undefined && progress.units < (pending.units ?? 0));
+  const times = undo
+    ? { startedAt: undefined, endedAt: undefined, minutes: undefined, seconds: undefined }
+    : timing?.seconds !== undefined ? { minutes: undefined, ...timing } : timing;
   return setTodo(draft, base, todoId, { ...times, ...progress });
 }
 
@@ -331,7 +340,9 @@ const keysOk = (o: Record<string, unknown>) => Object.entries(o).every(([k, v]) 
 const fieldsOk = (x: unknown) => isObj(x) && Object.keys(FIELD_CHECKS).every((k) => k in x) && keysOk(x);
 const patchOk = (x: unknown) => isObj(x) && keysOk(x);
 const todoOk = (x: unknown) => isObj(x) && (x.done === undefined || typeof x.done === "boolean") && (x.units === undefined || num(x.units)) && (x.minutes === undefined || x.minutes === null || num(x.minutes))
-  && (x.startedAt === undefined || strOrNull(x.startedAt)) && (x.endedAt === undefined || strOrNull(x.endedAt));
+  && (x.startedAt === undefined || strOrNull(x.startedAt)) && (x.endedAt === undefined || strOrNull(x.endedAt))
+  && (x.seconds === undefined || (typeof x.seconds === "number" && Number.isSafeInteger(x.seconds) && x.seconds >= 0
+    && x.minutes === undefined && typeof x.startedAt === "string" && typeof x.endedAt === "string"));
 const missOk = (x: unknown) => isObj(x) && isStr(x.planId) && strOrNull(x.reason);
 
 // Strict shape check for a draft read back from storage: anything off and the whole draft is dropped.
