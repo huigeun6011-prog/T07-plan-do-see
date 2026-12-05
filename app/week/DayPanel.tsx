@@ -10,7 +10,8 @@ import { PLAN_TEXT } from "../../lib/ui/plan-text";
 import { keepRecommendation, planAvailability, segmentTotalMinutes, buildDayRuns, chipText, remainingMustDos, pickDone, plannedMesoPerUnit, recommendRuns, confirmPayload, cyclePick, picksFromPlan, planOrder, runsFromPicks, segmentsFromPicks, historyDefaultId, storedPickState, tapMeaning, type Picks, type RunGroup, groupUnits, moveDaySegments, reorderedDayPicks, unitsDoneToday } from "../../lib/ui/day";
 import { koMessage } from "../../lib/ui/messages";
 import { formatMesoOk } from "../../lib/ui/meso";
-import { formatBossDuration, parseBossDuration, type BossTarget } from "../../lib/ui/auto-boss-measurement";
+import { BOSS_NAMES, formatBossDuration, parseBossDuration, type BossTarget } from "../../lib/ui/auto-boss-measurement";
+import type { ScreenRecognition } from "../../lib/ui/auto-boss-screen";
 import { remainingUnits } from "../../lib/week-logic";
 import { Spinner } from "../components/Spinner";
 import { stopwatchView, type Stopwatch } from "../../lib/ui/exec";
@@ -39,6 +40,7 @@ export type AutoBossPanel = {
   status: "off" | "connecting" | "watching" | "obscured" | "error";
   toggle: () => void;
   message?: string;
+  recognition?: ScreenRecognition;
   pending: readonly {
     id: string; seconds: number; title?: string; estimated?: boolean;
     options: readonly BossTarget[];
@@ -527,11 +529,18 @@ const CAPTURE_STATUS = {
   error: { action: "자동 측정 다시 시작", detail: "화면 공유 오류" },
 };
 
+const SCREEN_LABEL = { combat: "전투 중", reward: "보상방", transition: "전환 중", waiting: "인식 대기" };
+
 function AutoBossButtons({ autoBoss, pendingOpen, onTogglePending }: {
   autoBoss: AutoBossPanel; pendingOpen: boolean; onTogglePending: () => void;
 }) {
   const { action, detail } = CAPTURE_STATUS[autoBoss.status];
-  const announcement = autoBoss.message ? `${detail}. ${autoBoss.message}` : detail;
+  const sharing = autoBoss.status === "watching" || autoBoss.status === "obscured";
+  const recognition = autoBoss.recognition;
+  const screen = SCREEN_LABEL[recognition?.phase ?? "waiting"];
+  const visible = recognition?.boss ? `${BOSS_NAMES[recognition.boss]} · ${screen}` : screen;
+  const status = sharing ? visible : detail;
+  const announcement = autoBoss.message ? `${status}. ${autoBoss.message}` : status;
   return (
     <div className="pd-bosscapture" role="group" aria-label="보스 자동 측정">
       <button type="button" className="pd-ab pd-capturebtn" data-capture={autoBoss.status} aria-label={action}
@@ -546,7 +555,9 @@ function AutoBossButtons({ autoBoss, pendingOpen, onTogglePending }: {
           {autoBoss.status === "error" && <path d="M10 6.4v2.9M10 11.3v.01" />}
         </svg>
       </button>
-      <span className="pd-dayvisuallyhidden" role="status" id="pd-bosscapturestatus">{announcement}</span>
+      <span className={sharing ? "pd-bossscreen" : "pd-dayvisuallyhidden"} role="status" id="pd-bosscapturestatus">
+        {sharing ? <>{visible}{autoBoss.message && <span className="pd-dayvisuallyhidden">. {autoBoss.message}</span>}</> : announcement}
+      </span>
       {autoBoss.pending.length > 0 && (
         <button type="button" className="pd-ab pd-bosspendingbtn" aria-expanded={pendingOpen} aria-controls="pd-bosspending"
           aria-label={`연결 대기 ${autoBoss.pending.length}건`} title="연결 대기" onClick={onTogglePending}>

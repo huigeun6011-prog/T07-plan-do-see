@@ -32,6 +32,18 @@ const hoyoung: BossTarget = {
 const clear: BossMeasurement = { id: "limbo:0", boss: "limbo", normal: true, seconds: 127, endedAt: t(127) };
 
 describe("daily plan auto stopwatch", () => {
+  it("labels recognized maps without feeding unreadable timers to measurement", () => {
+    const tracker = new BossScreenTracker();
+    expect(tracker.observe({ time: t(0), remaining: 300 }).recognition).toEqual({ phase: "waiting" });
+    expect(tracker.observe({ time: t(1), remaining: null, map: { combatBoss: "limbo" } }).recognition)
+      .toEqual({ phase: "combat", boss: "limbo" });
+    combatStart(tracker);
+    expect(lin(tracker, 9, 1194).recognition).toEqual({ phase: "waiting" });
+    expect(unmapped(tracker, 10, null, true).recognition).toEqual({ phase: "transition" });
+    expect(tracker.observe({ time: t(20), remaining: null, map: { rewardBoss: "limbo" } }))
+      .toMatchObject({ recognition: { phase: "reward", boss: "limbo" }, measurement: undefined });
+  });
+
   it("requires a linked combat map and emits one completion through a blackout", () => {
     const tracker = new BossScreenTracker();
     tracker.observe({ time: t(0), remaining: 600 });

@@ -19,7 +19,10 @@ type ScreenSample = {
   normal?: boolean;
   practice?: boolean;
   blackout?: boolean;
+  map?: { combatBoss?: Boss; rewardBoss?: Boss };
 };
+
+export type ScreenRecognition = { phase: "combat" | "reward" | "transition" | "waiting"; boss?: Boss };
 
 function uniqueBoss(check: (boss: Boss) => boolean) {
   const matches = BOSSES.filter(check);
@@ -44,13 +47,14 @@ export function readBossScreen(
   practicePixels: () => Pixels,
 ): ScreenSample {
   const remaining = readTimer(timerPixels, masks);
+  const rewardBoss = uniqueBoss((boss) => isRewardMap(mapPixels, masks, boss));
+  const combatBoss = rewardBoss ? undefined : uniqueBoss((boss) => isCombatMap(mapPixels, masks, boss));
   if (remaining === null) return {
     time, remaining,
+    map: { combatBoss, rewardBoss }, // Display evidence only when there is no readable timer.
     blackout: isDarkCrop(timerPixels, REGIONS.timer.width, REGIONS.timer.height)
       && isDarkCrop(mapPixels, REGIONS.map.width, REGIONS.map.height),
   };
-  const rewardBoss = uniqueBoss((boss) => isRewardMap(mapPixels, masks, boss));
-  const combatBoss = rewardBoss ? undefined : uniqueBoss((boss) => isCombatMap(mapPixels, masks, boss));
   const normal = rewardBoss !== undefined && matchesLabel(mapPixels, REGIONS.map, masks.normalRewards[rewardBoss]);
   const practiceRegion = practicePixels();
   const practice = PRACTICE_OFFSETS.some(
@@ -72,6 +76,21 @@ export class BossScreenTracker {
   private lastReading?: { time: number; remaining: number };
 
   observe(sample: ScreenSample) {
+    const result = this.measure(sample);
+    const { combatBoss, rewardBoss } = sample.map ?? sample;
+    const frozen = sample.remaining !== null && this.lastReading?.remaining === sample.remaining
+      && sample.time - this.lastReading.time > 2000;
+    const timer = this.encounter?.timer;
+    let recognition: ScreenRecognition = { phase: "waiting" };
+    if (frozen) return { ...result, recognition };
+    if (rewardBoss) recognition = { phase: "reward", boss: rewardBoss };
+    else if (combatBoss) recognition = { phase: "combat", boss: combatBoss };
+    else if (sample.blackout || timer?.phase === "provisional") recognition = { phase: "transition" };
+    else if (timer?.phase === "combat" && timer.matchesCombat(sample.time, sample.remaining)) recognition = { phase: "combat" };
+    return { ...result, recognition };
+  }
+
+  private measure(sample: ScreenSample) {
     const combatBoss = sample.combatBoss;
     if (combatBoss && this.encounter && !this.encounter.boss && this.encounter.timer.matchesCombat(sample.time, sample.remaining)) {
       this.encounter.boss = combatBoss;

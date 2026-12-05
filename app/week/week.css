@@ -413,6 +413,7 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 
 .pd-dayhead { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .pd-bosscapture { display: flex; align-items: center; gap: 4px; padding: 0 8px 0 0; }
+.pd-bossscreen { color: var(--dim); font-size: .72rem; line-height: 1.2; }
 .pd .pd-capturebtn, .pd .pd-bosspendingbtn { min-width: 40px; height: 36px; background: var(--card); }
 .pd .pd-capturebtn[data-capture="watching"] { background: color-mix(in srgb, var(--done) 28%, var(--card)); border-color: color-mix(in srgb, var(--done) 55%, var(--line)); }
 .pd .pd-capturebtn[data-capture="connecting"], .pd .pd-capturebtn[data-capture="obscured"] { background: color-mix(in srgb, var(--doneM) 26%, var(--card)); }
