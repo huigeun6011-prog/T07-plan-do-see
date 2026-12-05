@@ -393,7 +393,7 @@ export function DayPanel({ planner: pl, data, loading, failed = false, onRetry =
             <button type="button" className="pd-ab" aria-label="순서 변경 취소" title="순서 변경 취소" disabled={pl.confirming} onClick={pl.resetOrder}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9" /></svg>
             </button>
-            <button type="button" className="pd-confirm pd-primary" aria-label="순서 저장" title="순서 저장" disabled={pl.confirming || pl.hasDraft} onClick={pl.saveOrder}>
+            <button type="button" className="pd-confirm pd-confirm-icon pd-primary" aria-label="순서 저장" title="순서 저장" disabled={pl.confirming || pl.hasDraft} onClick={pl.saveOrder}>
               {pl.confirming ? <Spinner /> : <svg className="pd-i" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8" /></svg>}
             </button>
           </>}
@@ -484,7 +484,7 @@ export function DayPanel({ planner: pl, data, loading, failed = false, onRetry =
               <svg className="pd-i" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" /><path d="M10 6.5v4.2M10 13.3v.1" /></svg>
             </span>
           )}
-          <button type="button" className="pd-confirm pd-primary" aria-label={pl.revising ? "저장" : undefined} title={pl.revising ? "저장" : undefined} disabled={pl.confirming || pl.hasDraft || !pl.hasPicks} aria-busy={pl.confirming || undefined} onClick={pl.confirm}>
+          <button type="button" className={`pd-confirm pd-primary${pl.revising ? " pd-confirm-icon" : ""}`} aria-label={pl.revising ? "저장" : undefined} title={pl.revising ? "저장" : undefined} disabled={pl.confirming || pl.hasDraft || !pl.hasPicks} aria-busy={pl.confirming || undefined} onClick={pl.confirm}>
             {pl.confirming ? <Spinner /> : pl.revising ? <svg className="pd-i" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8" /></svg> : "확정"}
           </button>
         </div>

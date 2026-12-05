@@ -356,6 +356,7 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-dayact { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 .pd-hint { display: inline-flex; color: var(--dim); }
 .pd .pd-confirm { min-height: 44px; min-width: 88px; padding: 0 20px; border-radius: var(--r-sm); border: 1px solid var(--fg); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; }
+.pd .pd-confirm-icon { min-height: 40px; }
 .pd-hl { min-width: 0; display: flex; gap: 12px; align-items: flex-start; overflow-x: auto; padding: 3px 2px 8px; }
 .pd-hl:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .pd-hseg { flex: none; display: grid; width: max-content; gap: 8px; border-radius: var(--r-card); background: var(--card); border: 2px solid var(--cc, var(--line)); }
