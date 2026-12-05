@@ -25,7 +25,7 @@ This repository (`T07-plan-do-see`) is the task 6 diary extended for task 7. Tas
 
 ## Work in flight
 
-- Standalone boss timer prototype on `feat/boss-timer-prototype` (`f125127`) in the sibling worktree `T07-boss-timer-prototype`. The Firefox test page is open at `http://127.0.0.1:10595/`. Start it from that worktree with `node scripts/maple-boss-timer/server.mjs <path-to-private-boss-timer-fixtures>`. The recognizer reads one sample per second and checks the selected boss's reward map. Six standalone checks passed, including all 21 supplied timer readings and the simulated five-minute collision. Reward templates were calibrated on the same positive screenshots. Live capture and a full boss run still need verification. The diary integration and five-day run remain parked.
+- Standalone boss timer prototype on `feat/boss-timer-prototype` (`ae1effd`) in the sibling worktree `T07-boss-timer-prototype`. The local page runs at `http://127.0.0.1:10595/`. Start it from that worktree with `node scripts/maple-boss-timer/server.mjs <path-to-private-boss-timer-fixtures>`. The recognizer samples once a second and confirms clears in the selected boss's reward map. It can recover a missed opening from the selected combat map and a consistent countdown whose first reading exceeds five minutes. Nine standalone tests passed, including the 21 private screenshots and the simulated five-minute collision. Three offline recording replays started mid-fight and finished within one second of the corresponding opening-based estimate. The map references were calibrated on the supplied screenshots. Firefox verification was skipped for this change per the human. Diary integration and the five-day run remain parked.
 
 ## Next step
 
@@ -70,4 +70,5 @@ This repository (`T07-plan-do-see`) is the task 6 diary extended for task 7. Tas
 - 2026-12-04: only the owner uses the app: allowlist (fail closed), email verification code once at sign-up, sign-up closed at the service, no CAPTCHA (T07-C01), rate limit if the plan allows; Google sign-in discarded; password reset by email code added after the human forgot the password; sign-out is an icon; credit line on every screen.
 - 2026-12-04: the five-day run and the auto-timer module are PARKED (plan 0005).
 - 2026-12-05: approved a standalone boss timer prototype, to verify timing on three supplied boss samples before designing the diary workflow. Use full-display Firefox capture because the MapleStory window stream froze in the local test. Verify clears against the reward map so a transition at exactly five minutes can still be measured.
+- 2026-12-05: approved late-start recovery after video replay showed that a readable countdown and reward room could still yield a blank result. The lobby is optional. After a missed opening, verify the selected combat map and a countdown above five minutes before reconstructing the start.
 - Task 6 decisions: `docs/history/decision-log-2026-11.md` and the archived status.
