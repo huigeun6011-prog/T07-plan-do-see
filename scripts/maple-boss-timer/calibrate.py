@@ -62,13 +62,14 @@ if len(sys.argv) > 2 and sys.argv[2] == "--fixtures":
             "name": path.name,
             "map": crop_bytes(image, 80, 10, 420, 110),
             "timer": crop_bytes(image, 1080, 120, 390, 130),
+            "practice": crop_bytes(image, 1180, 215, 245, 90),
         })
     print(json.dumps(samples))
 else:
     limbo = image_at(directory, "\ub9bc\ubcf4_\ubcf4\uc0c1\ubc29.jpg")
     karing = image_at(directory, "\uce74\ub9c1_\ubcf4\uc0c1\ubc29.jpg")
     hyungseong = image_at(directory, "\ud749\uc131_\ubcf4\uc0c1\ubc29.jpg")
-    print(json.dumps({
+    calibration = {
         "timerLabel": shape(limbo, 1115, 128, 1212, 154),
         "combatNames": {
             boss: [shape(image_at(directory, name), *bounds) for name, bounds in images]
@@ -79,4 +80,15 @@ else:
             "karing": shape(karing, 171, 15, 350, 38),
             "hyungseong": shape(hyungseong, 173, 15, 327, 38),
         },
-    }))
+    }
+    if len(sys.argv) == 4 and sys.argv[2] == "--diary":
+        practice_path = Path(sys.argv[3])
+        practice = image_at(practice_path.parent, practice_path.name)
+        # Only coordinate masks of UI text are included in the client bundle.
+        calibration["normalRewards"] = {
+            "limbo": shape(limbo, 366, 15, 405, 42),
+            "karing": shape(karing, 344, 15, 383, 42),
+            "hyungseong": shape(hyungseong, 310, 15, 349, 42),
+        }
+        calibration["practice"] = shape(practice, 1190, 220, 1385, 242)
+    print(json.dumps(calibration, separators=(",", ":")))

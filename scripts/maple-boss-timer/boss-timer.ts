@@ -1,12 +1,13 @@
 export const REGIONS = {
   map: { x: 80, y: 10, width: 420, height: 110 },
   timer: { x: 1080, y: 120, width: 390, height: 130 },
+  practice: { x: 1180, y: 215, width: 245, height: 90 },
 } as const;
 
 export type Boss = "limbo" | "karing" | "hyungseong";
 type Point = readonly [number, number];
 type Region = typeof REGIONS[keyof typeof REGIONS];
-type Shape = { lit: Point[]; dark: Point[] };
+export type Shape = { lit: Point[]; dark: Point[] };
 export type Calibration = {
   timerLabel: Shape;
   rewardNames: Record<Boss, Shape>;
@@ -105,21 +106,21 @@ export function readTimer(pixels: Pixels, calibration: Calibration): number | nu
   return seconds <= COMBAT_SECONDS ? seconds : null;
 }
 
-function matchesMapName(pixels: Pixels, name: Shape) {
+export function matchesLabel(pixels: Pixels, region: Region, name: Shape, baseOffset = 0) {
   for (let dy = -2; dy <= 2; dy++) {
     for (let dx = -2; dx <= 2; dx++) {
-      if (matchShape(pixels, REGIONS.map, name, dx, dy) >= 0.87) return true;
+      if (matchShape(pixels, region, name, dx, baseOffset + dy) >= 0.87) return true;
     }
   }
   return false;
 }
 
 export function isRewardMap(pixels: Pixels, calibration: Calibration, boss: Boss) {
-  return matchesMapName(pixels, calibration.rewardNames[boss]);
+  return matchesLabel(pixels, REGIONS.map, calibration.rewardNames[boss]);
 }
 
 export function isCombatMap(pixels: Pixels, calibration: Calibration, boss: Boss) {
-  return calibration.combatNames[boss].some((name) => matchesMapName(pixels, name));
+  return calibration.combatNames[boss].some((name) => matchesLabel(pixels, REGIONS.map, name));
 }
 
 export type Sample = {
@@ -143,6 +144,7 @@ function agree(first: Reading, second: Reading) {
 export class BossTimer {
   phase: Phase = "waiting";
   result: Result | null = null;
+  resultTime: number | null = null;
   private startCandidate: Reading | null = null;
   private combat: Reading | null = null;
   private startTime = 0;
@@ -170,6 +172,7 @@ export class BossTimer {
           this.combat = current;
           this.phase = "combat";
           this.result = null;
+          this.resultTime = null;
           this.startCandidate = null;
           return;
         }
@@ -223,6 +226,7 @@ export class BossTimer {
     const elapsed = Math.round((clearTime - this.startTime) / 1000);
     if (elapsed >= 0 && elapsed <= COMBAT_SECONDS) {
       this.result = { seconds: elapsed, source: reset ? "reset" : "reward" };
+      this.resultTime = clearTime;
       this.phase = "finished";
     } else {
       this.phase = "waiting";
