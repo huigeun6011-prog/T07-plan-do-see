@@ -43,7 +43,7 @@ export type Segment = {
   parts?: SegmentPart[];
 };
 
-export type SegmentPart = { runs: UnitRun[]; block?: Block };
+export type SegmentPart = { runs: UnitRun[]; block?: Block; freeChunk?: true };
 
 export function segmentParts(segment: Segment): SegmentPart[] {
   return segment.parts ?? [
@@ -97,6 +97,17 @@ export function transitionMinutesFor(runs: readonly Pick<Run, "kind">[]): number
     if (runs[i - 1].kind !== "mission" && runs[i].kind !== "mission") gaps++;
   }
   return gaps * DAY_PLAN.TRANSITION_MINUTES;
+}
+
+export function segmentTransitionMinutes(parts: readonly SegmentPart[]): number {
+  let previousFreeBoss = false;
+  let minutes = 0;
+  for (const part of parts) {
+    if (!part.block && previousFreeBoss && part.runs[0]?.kind !== "mission") minutes += DAY_PLAN.TRANSITION_MINUTES;
+    minutes += transitionMinutesFor(part.runs);
+    previousFreeBoss = !part.block && part.runs.length > 0 && part.runs.at(-1)?.kind !== "mission";
+  }
+  return minutes;
 }
 
 // Saved legacy segments may have a separate doping sequence for the same character.
@@ -416,6 +427,25 @@ function packingParts({ blocks, freeRuns }: Packing): UnitRun[][] {
   ];
 }
 
+// A todo has one saved position. Keep its units together when filling time chunks.
+function fillFreeChunks(runs: UnitRun[]): UnitRun[][] {
+  if (sumMinutes(runs) <= BLOCK_MINUTES) return [runs];
+  const byTodoId = new Map<string, UnitRun[]>();
+  for (const run of runs) {
+    const grouped = byTodoId.get(run.todoId);
+    if (grouped) grouped.push(run);
+    else byTodoId.set(run.todoId, [run]);
+  }
+  const groups = [...byTodoId.values()].map((units) => ({ units, minutes: sumMinutes(units) }));
+  const chunks: typeof groups = [];
+  for (const group of groups.sort((a, b) => b.minutes - a.minutes)) {
+    const chunk = chunks.find((part) => part.minutes + group.minutes <= BLOCK_MINUTES);
+    if (chunk) { chunk.units.push(...group.units); chunk.minutes += group.minutes; }
+    else chunks.push(group);
+  }
+  return chunks.map((chunk) => chunk.units);
+}
+
 function finish(
   characters: CharacterRuns[], packings: Packing[][], items: readonly DopingItem[],
   ranges?: ReadonlyMap<string, PinRange>, mustDos?: MustDos,
@@ -445,10 +475,17 @@ function finish(
     const freeRuns: UnitRun[] = [];
     for (const part of parts) {
       if (!part.some(isOpener)) {
+        const chunks = fillFreeChunks(part);
         const previous = orderedParts.at(-1);
-        if (previous && !previous.block) previous.runs.push(...part);
-        else orderedParts.push({ runs: [...part] });
-        freeRuns.push(...part);
+        const previousFree = previous && !previous.block ? previous : undefined;
+        if (chunks.length === 1 && previousFree && !previousFree.freeChunk
+          && sumMinutes(previousFree.runs) + sumMinutes(part) <= BLOCK_MINUTES) previousFree.runs.push(...part);
+        else {
+          const split = chunks.length > 1 || previousFree !== undefined;
+          if (previousFree) previousFree.freeChunk = true;
+          for (const chunk of chunks) orderedParts.push({ runs: [...chunk], ...(split && { freeChunk: true }) });
+        }
+        freeRuns.push(...chunks.flat());
         start += sumMinutes(part);
         continue;
       }
@@ -470,12 +507,11 @@ function finish(
       blocks.push(block);
       orderedParts.push({ runs, block });
     }
-    const segmentTransitions = orderedParts.reduce((sum, part) =>
-      sum + (part.block?.transitionMinutes ?? transitionMinutesFor(part.runs)), 0);
+    const segmentTransitions = segmentTransitionMinutes(orderedParts);
     transitionMinutes += segmentTransitions;
     return {
       characterId, startMinute, minutes: runMinutes, transitionMinutes: segmentTransitions, slackMinutes: segmentTransitions,
-      meso, blocks, freeRuns, ...(ranges && { parts: orderedParts }),
+      meso, blocks, freeRuns, parts: orderedParts,
     };
   });
 

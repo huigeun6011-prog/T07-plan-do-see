@@ -1,11 +1,12 @@
 import type { WeekData, WeekTodo } from "../../db/week";
 import type { ConfirmDayPlanInput, DayPlanPick, DayPlanSource, ReviseDayPlanInput } from "../../db/day-plan";
-import { segmentParts, sequencePlan, simulate, transitionMinutesFor, type MustDoPosition, type MustDos, type Plan, type Run, type Segment } from "../day-planner";
+import { mustDoRank, segmentParts, segmentTransitionMinutes, sequencePlan, simulate, transitionMinutesFor, type MustDoPosition, type MustDos, type Plan, type Run, type Segment } from "../day-planner";
 import { DOPING_LEVELS, dopingLevel } from "../doping";
 import type { DopingItem } from "../doping-items";
 import { DAY_PLAN } from "../limits";
 import { samePins, type Pins } from "./day-narrow";
 import { classifyWeekTodo, remainingUnits } from "../week-logic";
+import { moveInList } from "./draft";
 
 // ---- the runs the planner works on ---------------------------------------------------------------
 
@@ -119,8 +120,8 @@ export function confirmPayload(plan: Plan, budgetMinutes: number, source: DayPla
         },
       });
     };
-    for (const { runs, block } of segmentParts(seg)) {
-      const no = block ? ++blockNo : null;
+    for (const { runs, block, freeChunk } of segmentParts(seg)) {
+      const no = block || freeChunk ? ++blockNo : null;
       for (const run of runs) place(run, no, block?.level ?? null);
     }
   }
@@ -232,10 +233,12 @@ export function segmentsFromPicks(picks: readonly DayPlanPick[], mesoOf: (todoId
     seg.meso += units.reduce((s, u) => s + u.mesoPerUnit, 0);
     const parts = seg.parts!;
     const previous = parts.at(-1);
-    if (p.block_no === null) {
+    if (p.block_level === null) {
       seg.freeRuns.push(...units);
-      if (previous && !previous.block) previous.runs.push(...units);
-      else parts.push({ runs: units });
+      const sameFreePart = previous && !previous.block && sorted[i - 1]?.block_no === p.block_no;
+      if (sameFreePart && (p.block_no !== null
+        || previous.runs.reduce((sum, run) => sum + run.unitMinutes, 0) + p.planned_minutes <= BLOCK_MINUTES)) previous.runs.push(...units);
+      else parts.push({ runs: units, ...(p.block_no !== null && { freeChunk: true }) });
     } else if (previous?.block && sorted[i - 1]?.block_no === p.block_no) {
       previous.runs.push(...units);
     } else {
@@ -245,8 +248,6 @@ export function segmentsFromPicks(picks: readonly DayPlanPick[], mesoOf: (todoId
     }
   }
   for (const seg of segments) {
-    seg.transitionMinutes = segmentParts(seg).reduce((sum, part) =>
-      sum + (part.block ? 0 : transitionMinutesFor(part.runs)), 0);
     for (const b of seg.blocks) {
       b.minutes = b.runs.reduce((s, r) => s + r.unitMinutes, 0);
       const longest = Math.max(0, ...b.runs.filter((r) => r.kind !== "mission" && r.level > 1).map((r) => r.unitMinutes));
@@ -256,12 +257,60 @@ export function segmentsFromPicks(picks: readonly DayPlanPick[], mesoOf: (todoId
       b.underfilled = b.fill < MIN_BLOCK_FILL;
       b.transitionMinutes = transitionMinutesFor(b.runs);
       b.slackMinutes = b.transitionMinutes;
-      seg.transitionMinutes += b.transitionMinutes;
     }
+    seg.transitionMinutes = segmentTransitionMinutes(segmentParts(seg));
     seg.slackMinutes = seg.transitionMinutes;
   }
   sequencePlan(segments);
   return segments;
+}
+
+// A move can only change the order of whole todos in a single time chunk.
+export function moveDaySegments(segments: Segment[], active: string, over: string, mustDos?: MustDos): Segment[] {
+  for (const [segmentIndex, segment] of segments.entries()) {
+    const parts = segmentParts(segment);
+    const index = parts.findIndex(({ runs }) => runs.some((run) => run.todoId === active) && runs.some((run) => run.todoId === over));
+    if (index === -1 || active === over) continue;
+    const part = parts[index];
+    const order = [...new Set(part.runs.map((run) => run.todoId))];
+    const moved = moveInList(order, order.indexOf(active), order.indexOf(over));
+    if (!moved.every((id, i) => i === 0 || mustDoRank(mustDos?.[moved[i - 1]]) <= mustDoRank(mustDos?.[id]))) break;
+    const runs = moved.flatMap((id) => part.runs.filter((run) => run.todoId === id));
+    if (part.block && (runs[0].kind === "mission"
+      || (part.block.blockCount > 1 && runs[0].todoId !== part.runs[0].todoId))) break;
+    const block = part.block && { ...part.block, runs, transitionMinutes: transitionMinutesFor(runs), slackMinutes: transitionMinutesFor(runs) };
+    const next = parts.map((previous, i) => i === index ? { ...previous, runs, block } : previous);
+    const transitionMinutes = segmentTransitionMinutes(next);
+    const updated = segments.map((s, i) => i === segmentIndex ? {
+      ...s, parts: next, transitionMinutes, slackMinutes: transitionMinutes,
+      blocks: next.flatMap(({ block }) => block ? [block] : []),
+      freeRuns: next.flatMap(({ block, runs }) => block ? [] : runs),
+    } : { ...s });
+    sequencePlan(updated);
+    return updated;
+  }
+  return segments;
+}
+
+export function reorderedDayPicks(picks: readonly DayPlanPick[], order: readonly string[]): DayPlanPick[] | null {
+  const byId = new Map(picks.map((pick) => [pick.todo_id, pick]));
+  const sorted = [...picks].sort((a, b) => a.position - b.position);
+  if (picks.length !== order.length || new Set(order).size !== order.length || order.some((id) => !byId.has(id))) return null;
+  const ordered = order.map((id, i) => ({ ...byId.get(id)!, position: i + 1 }));
+  if (ordered.some((pick, i) => pick.todo_id !== sorted[i].todo_id && pickDone(sorted[i], undefined))) return null;
+  if (ordered.some((pick, i) => i > 0 && mustDoRank(pick.must_do) < mustDoRank(ordered[i - 1].must_do))) return null;
+  const partsOf = (rows: readonly DayPlanPick[]) => segmentsFromPicks(rows, () => 0).flatMap(segmentParts);
+  const before = partsOf(sorted);
+  const after = partsOf(ordered);
+  if (before.length !== after.length) return null;
+  for (const [i, part] of before.entries()) {
+    const moved = after[i];
+    const ids = new Set(part.runs.map((run) => run.todoId));
+    if (part.runs.length !== moved.runs.length || moved.runs.some((run) => !ids.has(run.todoId))) return null;
+    if (part.block && part.runs[0].todoId !== moved.runs[0].todoId
+      && (part.block.blockCount > 1 || moved.runs[0].kind === "mission")) return null;
+  }
+  return ordered;
 }
 
 // ---- the panel on the home ------------------------------------------------------------------------

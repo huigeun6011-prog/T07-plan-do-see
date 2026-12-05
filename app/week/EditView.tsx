@@ -1,6 +1,4 @@
 "use client";
-import { DndContext, DragOverlay, MouseSensor, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
-import { SortableContext, rectSortingStrategy, useSortable } from "@dnd-kit/sortable";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { DEFAULT_BOSS_MINUTES } from "../../lib/limits";
 import { catalogTitle, findCatalogRow, groupCatalog, rewardFor, type CatalogRow } from "../../lib/catalog";
@@ -23,42 +21,10 @@ import { BossCell } from "../components/BossCell";
 import { CharacterFace, useJobs } from "../components/CharacterFace";
 import { jobInputValue, jobLabel, suggestJobs } from "../../lib/ui/jobs";
 import { Spinner } from "../components/Spinner";
+import { SortableRow, SortableTile } from "./SortableRow";
 
 
 const IMPORT_NOTICE_MS = 5000;
-const DRAG_DISTANCE = 6; // px of mouse movement before a press becomes a drag (below it, it is a click)
-const TOUCH_DELAY = 200; // ms of press before a touch drag starts, so scrolling still works
-const DRAG_MS = 200;
-const DRAG_EASE = "cubic-bezier(.22,.8,.3,1)"; // same curve as --bar-ease
-
-function SortableTile({ id, attrs, children }: { id: string; attrs: Record<string, string | undefined>; children: ReactNode }) {
-  const s = useSortable({ id, transition: { duration: DRAG_MS, easing: DRAG_EASE } });
-  const style: CSSProperties = { transform: s.transform ? `translate3d(${Math.round(s.transform.x)}px, ${Math.round(s.transform.y)}px, 0)` : undefined, transition: s.transition };
-  return <div ref={s.setNodeRef} className="pd-wtile" style={style} data-dragging={s.isDragging ? "1" : undefined} {...attrs} {...s.listeners}>{children}</div>;
-}
-
-// One row (bosses or missions) is its own drag context: a cell can only move inside its row of its character.
-function DragRow({ id, live, tile, body, tail, onMove }: {
-  id: string; live: EEntry[]; tile: (e: EEntry) => ReactNode; body: (e: EEntry) => ReactNode; tail: ReactNode; onMove: (active: string, over: string) => void;
-}) {
-  const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: DRAG_DISTANCE } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: TOUCH_DELAY, tolerance: 5 } }),
-  );
-  const [active, setActive] = useState<string | null>(null);
-  const held = live.find((e) => e.id === active);
-  return (
-    <DndContext id={id} sensors={sensors} onDragStart={(ev) => setActive(String(ev.active.id))} onDragCancel={() => setActive(null)}
-      onDragEnd={(ev) => { setActive(null); if (ev.over && ev.over.id !== ev.active.id) onMove(String(ev.active.id), String(ev.over.id)); }}>
-      <SortableContext items={live.map((e) => e.id)} strategy={rectSortingStrategy}>
-        <div className="pd-wrow">{live.map(tile)}{tail}</div>
-      </SortableContext>
-      <DragOverlay dropAnimation={{ duration: DRAG_MS, easing: DRAG_EASE }}>
-        {held ? <div className="pd-wtile pd-lift" aria-hidden="true">{body(held)}</div> : null}
-      </DragOverlay>
-    </DndContext>
-  );
-}
 
 type SetDraft = (f: (d: Draft) => Draft) => void;
 const tempId = () => `tmp-${Math.random().toString(36).slice(2, 9)}`;
@@ -445,7 +411,7 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed, reader 
     const tail = <>{list.filter((e) => e.deleted).map((e) => <div className="pd-wtile" key={e.id} {...cellAttrs(e)}>{cellBody(e, o.name)}</div>)}{add}</>;
     return (
       <div className="pd-wrowbox">
-        <DragRow id={`${o.id}-${kind}`} live={live} onMove={onMove} tail={tail} body={(e) => cellBody(e, o.name)}
+        <SortableRow id={`${o.id}-${kind}`} live={live} onMove={onMove} tail={tail} body={(e) => cellBody(e, o.name)}
           tile={(e) => <SortableTile key={e.id} id={e.id} attrs={cellAttrs(e)}>{cellBody(e, o.name)}</SortableTile>} />
       </div>
     );

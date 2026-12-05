@@ -276,9 +276,9 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-clock:active { filter: brightness(.92); }
 
 /* ===== drag and drop reorder (edit mode) ===== */
-.pd-wtile[data-dragging="1"] > * { visibility: hidden; }
-.pd-wtile[data-dragging="1"] { position: relative; }
-.pd-wtile[data-dragging="1"]::before { content: ""; position: absolute; top: 20px; left: 8px; width: 56px; height: 56px; box-sizing: border-box; border-radius: 4px; border: 2px dashed var(--line); }
+:is(.pd-wtile, .pd-daydrag)[data-dragging="1"] > * { visibility: hidden; }
+:is(.pd-wtile, .pd-daydrag)[data-dragging="1"] { position: relative; }
+:is(.pd-wtile, .pd-daydrag)[data-dragging="1"]::before { content: ""; position: absolute; top: 20px; left: 8px; width: 56px; height: 56px; box-sizing: border-box; border-radius: 4px; border: 2px dashed var(--line); }
 .pd-lift { cursor: grabbing; transform: scale(1.05); filter: drop-shadow(0 8px 14px rgba(20,24,32,.28)); background: var(--card); border-radius: var(--r-sm); }
 
 /* a selected boss candidate dims all the others */
@@ -358,10 +358,10 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd .pd-confirm { min-height: 44px; min-width: 88px; padding: 0 20px; border-radius: var(--r-sm); border: 1px solid var(--fg); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; }
 .pd-hl { min-width: 0; display: flex; gap: 12px; align-items: flex-start; overflow-x: auto; padding: 3px 2px 8px; }
 .pd-hl:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.pd-hseg { flex: none; display: grid; gap: 8px; padding: 10px 12px; border-radius: var(--r-card); background: var(--card); border: 2px solid var(--cc, var(--line)); }
-.pd-hseg { width: max-content; }
-.pd-hseghead { --pd-icon: 32px; display: flex; align-items: center; gap: 8px; }
-.pd-hseghead > .pd-icon { outline: 3px solid var(--cc, var(--line)); outline-offset: 1px; margin: 3px; }
+.pd-hseg { flex: none; display: grid; width: max-content; gap: 8px; border-radius: var(--r-card); background: var(--card); border: 2px solid var(--cc, var(--line)); }
+.pd-hchunks { display: flex; gap: 10px; padding: 0 12px 10px; }
+.pd-hchunk + .pd-hchunk { border-left: 1px solid var(--line); padding-left: 10px; }
+.pd-hchunkmin { display: block; text-align: end; color: var(--dim); font-size: .72rem; font-variant-numeric: tabular-nums; }
 .pd-segmin { font-size: .8rem; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pd-segname { font-weight: 800; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9em; }
 .pd-hruns { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 10px; }
@@ -438,7 +438,7 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-bossduration[aria-invalid="true"] { border-color: var(--err); }
 .pd-bosschoices :is(button, select):disabled { opacity: .55; }
 .pd .pd-bossdismiss { width: 32px; height: 32px; background: none; }
-.pd-bossextras { position: relative; padding-left: 21px; }
+.pd-bossextras { position: relative; margin: 0 12px 10px; padding-left: 21px; }
 .pd-bossextras[data-divided="1"] { padding-top: 8px; border-top: 1px solid var(--line); }
 .pd-bossextramark { position: absolute; left: 0; top: 1px; color: var(--dim); }
 .pd-bossextras[data-divided="1"] .pd-bossextramark { top: 9px; }

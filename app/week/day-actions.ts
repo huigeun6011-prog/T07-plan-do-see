@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { revalidatePath } from "next/cache";
 import { connectDatabase } from "../../db/client";
-import { confirmDayPlan, getDayPlan, getDayPlanHistory, reviseDayPlan, type DayPlanDetail } from "../../db/day-plan";
+import { confirmDayPlan, getDayPlan, getDayPlanHistory, reorderDayPlan, reviseDayPlan, type DayPlanDetail, type ReorderDayPlanInput } from "../../db/day-plan";
 import { parseDopingItems, type DopingItem } from "../../lib/doping-items";
 import { todaySeoul } from "../../lib/time";
 import { ValidationError } from "../../lib/validate";
@@ -49,6 +49,19 @@ export async function reviseDayPlanAction(raw: unknown): Promise<WeekActionResul
     const sql = connectDatabase();
     const now = new Date();
     const result = await reviseDayPlan(sql, owner, toReviseInput(raw), now);
+    const stored = await getDayPlan(sql, owner, todaySeoul(now));
+    if (!stored) throw new ValidationError("plan_id", "오늘 계획을 다시 열어 주세요.");
+    revalidatePath("/");
+    return { ok: true, stored, conflict: "conflict" in result };
+  });
+}
+
+export async function reorderDayPlanAction(raw: ReorderDayPlanInput): Promise<WeekActionResult<{ stored: DayPlanDetail; conflict: boolean }>> {
+  return withRegistrationResult(async (owner) => {
+    if (!raw || typeof raw !== "object") throw new ValidationError("picks", "계획 순서를 확인하세요.");
+    const sql = connectDatabase();
+    const now = new Date();
+    const result = await reorderDayPlan(sql, owner, raw, now);
     const stored = await getDayPlan(sql, owner, todaySeoul(now));
     if (!stored) throw new ValidationError("plan_id", "오늘 계획을 다시 열어 주세요.");
     revalidatePath("/");

@@ -6,6 +6,7 @@ import { DOPING_LEVELS } from "../lib/doping";
 import { DAY_PLAN } from "../lib/limits";
 import { parseDeadlineInput, periodFor, todaySeoul } from "../lib/time";
 import { validateDate, validateId, validateMissReason, validateRunDate, ValidationError } from "../lib/validate";
+import { reorderedDayPicks } from "../lib/ui/day";
 
 export type DayPlanSource = "recommended" | "own";
 export type DayPlan = Plan & {
@@ -38,6 +39,7 @@ export type ConfirmDayPlanInput = {
 };
 
 export type ReviseDayPlanInput = ConfirmDayPlanInput & { today: string; expectedVersionId: string };
+export type ReorderDayPlanInput = { today: string; expectedVersionId: string; order: string[] };
 export type ConfirmDayPlanResult = { plan: DayPlan; alreadyConfirmed?: true };
 export type ReviseDayPlanResult = { plan: DayPlan } | { conflict: true };
 
@@ -111,8 +113,8 @@ function validateSequence(picks: SequencePick[]): void {
       if (pick.block_level !== null || (pick.is_boss && pick.preview_level !== 1)) throw invalid();
       continue;
     }
-    if (pick.block_level === null || pick.preview_level! > pick.block_level ||
-        (!pick.is_boss && pick.preview_level === 1)) throw invalid();
+    if (pick.block_level === null ? pick.is_boss && pick.preview_level !== 1
+      : pick.preview_level! > pick.block_level || (!pick.is_boss && pick.preview_level === 1)) throw invalid();
     const block = blocks.get(pick.block_no);
     if (block) {
       if (prev?.block_no !== pick.block_no || block[0].segment_no !== pick.segment_no ||
@@ -121,11 +123,15 @@ function validateSequence(picks: SequencePick[]): void {
     } else blocks.set(pick.block_no, [pick]);
   }
   for (const block of blocks.values()) {
+    const used = block.reduce((sum, p) => sum + p.preview_unit_minutes! * p.planned_units, 0);
+    if (block[0].block_level === null) {
+      if (block.length > 1 && used > DAY_PLAN.BLOCK_MINUTES) throw invalid();
+      continue;
+    }
     const high = block.filter((p) => p.is_boss && p.preview_level! > 1);
     const lengths = high.map((p) => p.preview_unit_minutes! * p.planned_units);
     const longest = Math.max(0, ...lengths);
     const capacity = Math.ceil(longest / DAY_PLAN.BLOCK_MINUTES) * DAY_PLAN.BLOCK_MINUTES;
-    const used = block.reduce((sum, p) => sum + p.preview_unit_minutes! * p.planned_units, 0);
     if (Math.max(0, ...high.map((p) => p.preview_level!)) !== block[0].block_level ||
         (longest > DAY_PLAN.BLOCK_MINUTES && high.length > 1) || used > capacity) throw invalid();
   }
@@ -303,6 +309,60 @@ export async function confirmDayPlan(sql: SqlClient, owner: OwnerId, input: Conf
 
 export function reviseDayPlan(sql: SqlClient, owner: OwnerId, input: ReviseDayPlanInput, now: Date): Promise<ReviseDayPlanResult> {
   return writeDayPlan(sql, owner, input, now, validateId(input.expectedVersionId, "expected_version_id"));
+}
+
+export async function reorderDayPlan(sql: SqlClient, owner: OwnerId, input: ReorderDayPlanInput, now: Date): Promise<ReviseDayPlanResult> {
+  const instant = validateDate(now, "now");
+  const today = todaySeoul(instant);
+  if (validateRunDate(input.today) !== today) throw new ValidationError("today", "날짜가 바뀌었습니다. 오늘 계획을 다시 열어 주세요.");
+  const version = validateId(input.expectedVersionId, "expected_version_id");
+  if (!Array.isArray(input.order)) throw new ValidationError("picks", INVALID_PICKS);
+  const order = input.order.map((id) => validateId(id, "todo_id"));
+  const stored = await getDayPlan(sql, owner, today);
+  if (!stored || stored.plan.id !== version) return { conflict: true };
+  if (!reorderedDayPicks(stored.picks, order)) throw new ValidationError("picks", "같은 묶음에서 미완료 항목의 순서만 바꿀 수 있습니다.");
+  const changed = stored.picks.filter((pick, i) => order[i] !== pick.todo_id).map((pick) => pick.todo_id);
+  if (!changed.length) return { plan: stored.plan };
+  const { startsAt } = periodFor("daily", instant);
+  const [, , [inserted]] = await sql.transaction((tx) => [
+    tx`SELECT id FROM todo WHERE owner_id = ${owner} AND id = ANY(${changed}::bigint[]) ORDER BY id FOR UPDATE`,
+    tx`
+      WITH retired AS (
+        UPDATE plan SET use_yn = 'N'
+        WHERE owner_id = ${owner} AND id = ${version} AND period_kind = 'daily' AND starts_at = ${startsAt} AND use_yn = 'Y'
+          AND NOT EXISTS (
+            SELECT 1 FROM plan_pick pick
+            JOIN run_record r ON r.owner_id = pick.owner_id AND r.todo_id = pick.todo_id
+              AND r.run_date = ${today} AND r.use_yn = 'Y' AND r.done
+            WHERE pick.owner_id = ${owner} AND pick.plan_id = ${version} AND pick.todo_id = ANY(${changed}::bigint[])
+              AND r.units - pick.units_before >= pick.planned_units
+          )
+        RETURNING id
+      )
+      SELECT set_config('pds.reordered_daily', COALESCE((SELECT id::text FROM retired), ''), true)
+    `,
+    tx`
+      WITH new_plan AS (
+        INSERT INTO plan (owner_id, root_id, period_kind, title, starts_at, ends_at, priority, success_criteria,
+          expected_minutes, created_at, retro_decision, budget_minutes, pick_source)
+        SELECT owner_id, root_id, period_kind, title, starts_at, ends_at, priority, success_criteria,
+          expected_minutes, ${instant}, retro_decision, budget_minutes, pick_source
+        FROM plan WHERE owner_id = ${owner} AND id = NULLIF(current_setting('pds.reordered_daily'), '')::bigint
+        RETURNING *
+      ), new_picks AS (
+        INSERT INTO plan_pick (owner_id, plan_id, todo_id, position, block_no, block_level, planned_units,
+          units_before, planned_minutes, doping, title, character_id, created_at, segment_no, must_do, is_boss, miss_reason)
+        SELECT p.owner_id, p.id, old.todo_id, requested.position, old.block_no, old.block_level, old.planned_units,
+          old.units_before, old.planned_minutes, old.doping, old.title, old.character_id, p.created_at,
+          old.segment_no, old.must_do, old.is_boss, old.miss_reason
+        FROM new_plan p
+        JOIN plan_pick old ON old.owner_id = p.owner_id AND old.plan_id = ${version}
+        JOIN unnest(${order}::bigint[]) WITH ORDINALITY AS requested(todo_id, position) ON requested.todo_id = old.todo_id
+      )
+      SELECT * FROM new_plan
+    `,
+  ], { isolationLevel: "ReadCommitted" });
+  return inserted ? { plan: serializeDayPlan(inserted as DayPlanRow) } : { conflict: true };
 }
 
 export async function getDayPlan(sql: SqlClient, owner: OwnerId, seoulDate: string): Promise<DayPlanDetail | null> {
