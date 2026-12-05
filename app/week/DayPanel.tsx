@@ -7,7 +7,7 @@ import { activePins, candidateCharacters, narrowByCharacter, runsForRecommendati
 import { bossImageUrl } from "../../lib/boss-icons";
 import { CharacterFace } from "../components/CharacterFace";
 import { PLAN_TEXT } from "../../lib/ui/plan-text";
-import { keepRecommendation, planAvailability, segmentTotalMinutes, buildDayRuns, chipText, remainingMustDos, pickDone, plannedMesoPerUnit, recommendRuns, confirmPayload, cyclePick, picksFromPlan, planOrder, runsFromPicks, segmentsFromPicks, historyDefaultId, storedPickState, tapMeaning, type Picks, type RunGroup, groupUnits, moveDaySegments, reorderedDayPicks, unitsDoneToday } from "../../lib/ui/day";
+import { keepRecommendation, planAvailability, segmentTotalMinutes, buildDayRuns, chipText, remainingMustDos, remainingRevisionPicks, keepRevisionOrder, pickDone, plannedMesoPerUnit, recommendRuns, confirmPayload, cyclePick, picksFromPlan, planOrder, runsFromPicks, segmentsFromPicks, historyDefaultId, storedPickState, tapMeaning, type Picks, type RunGroup, groupUnits, moveDaySegments, reorderedDayPicks, unitsDoneToday } from "../../lib/ui/day";
 import { koMessage } from "../../lib/ui/messages";
 import { formatMesoOk } from "../../lib/ui/meso";
 import { BOSS_NAMES, formatBossDuration, parseBossDuration, type BossTarget } from "../../lib/ui/auto-boss-measurement";
@@ -145,19 +145,21 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
     if (kept) return { plan: kept, need: kept.minutes > minutes ? Math.ceil(kept.minutes) : null, conflict: false }; // minutes are only the budget
     const chosen = runsFromPicks(runs, picks);
     if (!pinned) {
-      const p = arrange(chosen, items);
+      const arranged = arrange(chosen, items);
+      const p = revising && stored ? keepRevisionOrder(arranged, stored.picks) : arranged;
       return revising && p.minutes > minutes ? { plan: p, need: Math.ceil(p.minutes), conflict: false } : { plan: p, need: null, conflict: false }; // a revision never saves over its budget
     }
     const r = arrangeWithMustDos(runs, chosen, items, minutes, active);
-    if (r.ok) return { plan: r.plan, need: null, conflict: false };
+    if (r.ok) return { plan: revising && stored ? keepRevisionOrder(r.plan, stored.picks) : r.plan, need: null, conflict: false };
     // pinConflict: first/last pins cannot share one visit per character; no plan, saving stays blocked until a pin changes
     return { plan: arrange([], items), need: "requiredMinutes" in r ? r.requiredMinutes : 0, conflict: "pinConflict" in r };
-  }, [rec, picks, active, pinned, runs, items, minutes, revising]);
+  }, [rec, picks, active, pinned, runs, items, minutes, revising, stored]);
   const plan = draftOrder?.basis === basis ? draftOrder.plan : basis;
   const pendingOrder = savedOrder && savedOrder.version === stored?.plan.id ? savedOrder.picks : null;
   const displayedPicks = pendingOrder ?? stored?.picks;
   const order = useMemo(() => new Map(planOrder(plan).map((id, i) => [id, i + 1] as const)), [plan]);
   const { show: showPlan, canConfirm: hasPicks } = planAvailability(picks, plan, need);
+  const canSave = hasPicks || (revising && stored !== null && !conflict && need === null && Object.keys(picks).length === 0);
   const source = keepRecommendation(rec, picks, active) ? "recommended" : "own";
 
   const move = (activeId: string, overId: string) => {
@@ -225,7 +227,7 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
   };
   // In the home list: a boss toggles the required pin (a recommended one becomes required); missions keep the unit cycle.
   const tapList = (t: WeekTodo) => {
-    if (!pinnable.has(t.id)) { toggle(t); return; }
+    if (revising || !pinnable.has(t.id)) { toggle(t); return; }
     const r = tapListPin(pins, picks, t.id, remainingUnits(t));
     setPins(r.pins); setPicks(r.picks); setError(null);
   };
@@ -233,15 +235,25 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
     const r = pinTo(pins, picks, t.id, place, remainingUnits(t));
     setPins(r.pins); setPicks(r.picks); setError(null);
   };
+  const unpin = (t: WeekTodo) => {
+    setPins((cur) => {
+      const next = { ...cur };
+      delete next[t.id];
+      return next;
+    });
+    setError(null);
+  };
 
   const reset = () => { setPicks({}); setPins({}); setOnly(null); setRec(null); setDraftOrder(undefined); setSavedOrder(undefined); setError(null); };
-  // Replan from a confirmed plan: its unfinished must-dos keep their pins and stay picked.
   const startRevise = () => {
-    if (!stored) return;
-    const keep: Pins = { ...remainingMustDos(stored.picks, runs) };
+    if (!stored || pendingOrder) return;
+    const current = stored.picks.map((pick) => {
+      const todo = todoById.get(pick.todo_id);
+      return todo ? { ...pick, units_today: unitsDoneToday(todo) } : pick;
+    });
     reset();
-    setPins(keep);
-    setPicks(Object.fromEntries(Object.keys(keep).map((id) => [id, runs.find((r) => r.todoId === id)?.units ?? 1])));
+    setPins({ ...remainingMustDos(current, runs) });
+    setPicks(remainingRevisionPicks(current, runs));
     setMinutes(stored.plan.budget_minutes);
     setRevising(true);
   };
@@ -251,7 +263,7 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
   const hasAnything = Object.keys(picks).length > 0 || Object.keys(pins).length > 0 || !!rec;
 
   async function confirm() {
-    if (inFlight.current || confirming || hasDraft || !hasPicks) return;
+    if (inFlight.current || confirming || hasDraft || !canSave) return;
     inFlight.current = true;
     setConfirming(true);
     setError(null);
@@ -275,14 +287,14 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
 
   // What the home cells get: pick mode while the panel is open without a plan (or while replanning); the plan's badges once one exists; else nothing.
   function pickMode(panelOpen: boolean): PickMode | undefined {
-    if (tapMeaning(panelOpen, !!stored && !revising) === "pick") return { active: true, picks, order, pickable, toggle, tapList, pins: active, pinnable, setPin, only };
+    if (tapMeaning(panelOpen, !!stored && !revising) === "pick") return { active: true, picks, order, pickable, toggle, tapList, pins: active, pinnable, setPin, unpin: revising ? unpin : undefined, only };
     if (stored) return {
       active: false, ...storedPickState(displayedPicks ?? stored.picks), pickable, toggle: () => {},
       completed: new Set(stored.picks.filter((p) => pickDone(p, todoById.get(p.todo_id))).map((p) => p.todo_id)),
     };
     return undefined;
   }
-  return { runs, monthly, todoById, names, items, stored, displayedPicks, pendingOrder, move, saveOrder, resetOrder: () => setSavedOrder(undefined), minutes, setN, rec, plan, need, conflict, showPlan, hasPicks, confirming, error, hasDraft, recommendNow, confirm, pickMode, characters, only, setOnly, pins: active, revising, startRevise, cancelRevise, clear, hasAnything };
+  return { runs, monthly, todoById, names, items, stored, displayedPicks, pendingOrder, move, saveOrder, resetOrder: () => setSavedOrder(undefined), minutes, setN, rec, plan, need, conflict, showPlan, canSave, confirming, error, hasDraft, recommendNow, confirm, pickMode, characters, only, setOnly, pins: active, revising, startRevise, cancelRevise, clear, hasAnything };
 }
 export type DayPlanner = ReturnType<typeof useDayPlanner>;
 
@@ -385,9 +397,7 @@ export function DayPanel({ planner: pl, data, loading, failed = false, onRetry =
       <>
         {cards}
         <div className="pd-dayact">
-          <button type="button" className="pd-ab" aria-label="다시 계획" title="다시 계획" disabled={pl.hasDraft || pl.confirming} onClick={pl.startRevise}>
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5v4h4M4.4 8.7a6 6 0 1 1-.1 3.1" /></svg>
-          </button>
+          <button type="button" className="pd-ab pd-revisebtn" disabled={pl.hasDraft || pl.confirming || !!pl.pendingOrder} onClick={pl.startRevise}>계획 수정</button>
           <button type="button" className="pd-ab" aria-label="계획 기록" title="계획 기록" aria-expanded={historyOpen} onClick={toggleHistory}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 10a6.5 6.5 0 102-4.6M3.5 3.5v3h3M10 6.5V10l2.5 1.5" /></svg>
           </button>
@@ -486,7 +496,7 @@ export function DayPanel({ planner: pl, data, loading, failed = false, onRetry =
               <svg className="pd-i" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" /><path d="M10 6.5v4.2M10 13.3v.1" /></svg>
             </span>
           )}
-          <button type="button" className={`pd-confirm pd-primary${pl.revising ? " pd-confirm-icon" : ""}`} aria-label={pl.revising ? "저장" : undefined} title={pl.revising ? "저장" : undefined} disabled={pl.confirming || pl.hasDraft || !pl.hasPicks} aria-busy={pl.confirming || undefined} onClick={pl.confirm}>
+          <button type="button" className={`pd-confirm pd-primary${pl.revising ? " pd-confirm-icon" : ""}`} aria-label={pl.revising ? "저장" : undefined} title={pl.revising ? "저장" : undefined} disabled={pl.confirming || pl.hasDraft || !pl.canSave} aria-busy={pl.confirming || undefined} onClick={pl.confirm}>
             {pl.confirming ? <Spinner /> : pl.revising ? <svg className="pd-i" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8" /></svg> : "확정"}
           </button>
         </div>
