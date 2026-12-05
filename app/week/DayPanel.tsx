@@ -10,6 +10,7 @@ import { PLAN_TEXT } from "../../lib/ui/plan-text";
 import { keepRecommendation, planAvailability, segmentTotalMinutes, buildDayRuns, chipText, remainingMustDos, pickDone, plannedMesoPerUnit, recommendRuns, confirmPayload, cyclePick, picksFromPlan, planOrder, runsFromPicks, segmentsFromPicks, segmentView, historyDefaultId, storedPickState, tapMeaning, type Picks, type RunGroup } from "../../lib/ui/day";
 import { koMessage } from "../../lib/ui/messages";
 import { formatMesoOk } from "../../lib/ui/meso";
+import { formatBossDuration, parseBossDuration, type BossTarget } from "../../lib/ui/auto-boss-measurement";
 import { remainingUnits } from "../../lib/week-logic";
 import { Spinner } from "../components/Spinner";
 import { stopwatchView, type Stopwatch } from "../../lib/ui/exec";
@@ -37,10 +38,11 @@ export type AutoBossPanel = {
   toggle: () => void;
   message?: string;
   pending: readonly {
-    id: string; seconds: number; title?: string;
-    options: readonly { todoId: string; title: string; character: string; imageUrl?: string | null }[];
+    id: string; seconds: number; title?: string; estimated?: boolean;
+    options: readonly BossTarget[];
   }[];
-  assign: (measurementId: string, todoId: string) => void;
+  assign: (measurementId: string, todoId: string, duration: string) => void;
+  interact: (measurementId: string) => void;
   dismiss: (measurementId: string) => void;
   outside: readonly { todoId: string; characterId: string }[];
 };
@@ -488,38 +490,69 @@ function BossMeasurementList({ autoBoss }: { autoBoss: AutoBossPanel }) {
   return (
     <section id="pd-bosspending" className="pd-bosspending" aria-label="연결 대기">
       <ul>
-        {autoBoss.pending.map((result) => {
-          const time = `${Math.floor(result.seconds / 60)}:${String(result.seconds % 60).padStart(2, "0")}`;
-          const label = result.title ? `${result.title}, ${time}` : time;
-          const sameBoss = result.options.every((option) => option.title === result.options[0]?.title);
-          const image = sameBoss ? result.options.find((option) => option.imageUrl)?.imageUrl : undefined;
-          return (
-            <li key={result.id}>
-              <span className="pd-bossresult" aria-label={label} title={label}>
-                {image ? <img src={image} alt="" className="pd-bossresultimg" /> : <ClockIcon />}
-                <span>{time}</span>
-              </span>
-              <div className="pd-bosschoices" role="group" aria-label={`${label}, 연결할 보스`}>
-                {result.options.map((option) => {
-                  const name = `${option.character}, ${option.title}`;
-                  return (
-                    <button type="button" className="pd-bosschoice" key={option.todoId} title={name} aria-label={`${name}에 ${time} 연결`}
-                      onClick={() => autoBoss.assign(result.id, option.todoId)}>
-                      {!sameBoss && option.imageUrl && <img src={option.imageUrl} alt="" className="pd-bossresultimg" />}
-                      <CharacterFace name={option.character} />
-                      <span>{sameBoss ? option.character : `${option.character} · ${option.title}`}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              <button type="button" className="pd-ab pd-bossdismiss" aria-label={`${label} 연결 대기에서 지우기`} title="지우기" onClick={() => autoBoss.dismiss(result.id)}>
-                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8m0-8-8 8" /></svg>
-              </button>
-            </li>
-          );
-        })}
+        {autoBoss.pending.map((result) => <BossMeasurementRow key={result.id} result={result} assign={autoBoss.assign}
+          interact={autoBoss.interact} dismiss={autoBoss.dismiss} />)}
       </ul>
     </section>
+  );
+}
+
+function BossMeasurementRow({ result, assign, interact, dismiss }: {
+  result: AutoBossPanel["pending"][number]; assign: AutoBossPanel["assign"];
+  interact: AutoBossPanel["interact"]; dismiss: AutoBossPanel["dismiss"];
+}) {
+  const [editedTime, setEditedTime] = useState<string>();
+  const [characterId, setCharacterId] = useState("");
+  const [todoId, setTodoId] = useState("");
+  const duration = editedTime ?? formatBossDuration(result.seconds);
+  const validTime = parseBossDuration(duration) !== undefined;
+  const characters = new Map(result.options.map(({ characterId, character }) => [characterId, character]));
+  const bosses = result.options.filter((option) => option.characterId === characterId);
+  const selected = bosses.some((option) => option.todoId === todoId) ? todoId : "";
+  const label = result.title ?? "보스 미확인";
+  const sameBoss = result.title && result.options.every((option) => option.title === result.options[0]?.title);
+  const image = sameBoss && result.options.find((option) => option.imageUrl)?.imageUrl;
+  return (
+    <li>
+      <form className="pd-bossassign" aria-label={label} onFocus={() => interact(result.id)} onSubmit={(event) => {
+        event.preventDefault();
+        if (selected && validTime) assign(result.id, selected, duration);
+      }}>
+        <div className="pd-bossresult">
+          {image ? <img src={image} alt="" className="pd-bossresultimg" /> : <ClockIcon />}
+          <input className="pd-bossduration" aria-label="소요 시간 (분:초)" title="분:초" aria-invalid={!validTime}
+            value={duration} onChange={(event) => setEditedTime(event.target.value)} size={5} maxLength={5} />
+          <span>{result.estimated ? "추정" : label}</span>
+        </div>
+        {result.title && result.options.length > 0 ? <div className="pd-bosschoices">
+          {result.options.map((option) => {
+            const name = `${option.character}, ${option.title}`;
+            return (
+              <button type="button" className="pd-bosschoice" key={option.todoId} title={name} aria-label={`${name}에 ${duration} 연결`}
+                onClick={() => assign(result.id, option.todoId, duration)} disabled={!validTime}>
+                {!sameBoss && option.imageUrl && <img src={option.imageUrl} alt="" className="pd-bossresultimg" />}
+                <CharacterFace name={option.character} />
+                <span>{sameBoss ? option.character : `${option.character} · ${option.title}`}</span>
+              </button>
+            );
+          })}
+        </div> : <div className="pd-bosschoices">
+          <select aria-label="연결할 캐릭터" value={characters.has(characterId) ? characterId : ""}
+            onChange={(event) => { setCharacterId(event.target.value); setTodoId(""); }} disabled={characters.size === 0}>
+            <option value="">{characters.size ? "캐릭터" : "연결할 보스 없음"}</option>
+            {[...characters].map(([id, name]) => <option value={id} key={id}>{name}</option>)}
+          </select>
+          <select aria-label="연결할 보스" value={selected} onChange={(event) => setTodoId(event.target.value)} disabled={!bosses.length}>
+            <option value="">보스</option>
+            {bosses.map((boss) => <option value={boss.todoId} key={boss.todoId}>{boss.title}</option>)}
+          </select>
+          <button type="submit" className="pd-bosslink" disabled={!selected || !validTime}>연결</button>
+        </div>}
+      </form>
+      <button type="button" className="pd-ab pd-bossdismiss" aria-label={`${label} 연결 대기에서 지우기`} title="지우기" onClick={() => dismiss(result.id)}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8m0-8-8 8" /></svg>
+      </button>
+    </li>
   );
 }
 

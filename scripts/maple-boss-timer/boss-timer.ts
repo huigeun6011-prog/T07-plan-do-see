@@ -19,10 +19,13 @@ const DIGITS = [0b0111111, 0b0000110, 0b1011011, 0b1001111, 0b1100110,
   0b1101101, 0b1111101, 0b0000111, 0b1111111, 0b1101111];
 const DIGIT_X = [1235, 1274, 1361, 1400];
 const SECONDS_PER_MINUTE = 60;
-const COMBAT_SECONDS = 20 * SECONDS_PER_MINUTE;
+export const COMBAT_SECONDS = 20 * SECONDS_PER_MINUTE;
+const LOBBY_SECONDS = 10 * SECONDS_PER_MINUTE;
 const EXIT_SECONDS = 5 * SECONDS_PER_MINUTE;
 const FIRST_COMBAT_SECONDS = COMBAT_SECONDS - 30;
+const QUICK_CLEAR_MS = 30_000;
 const CLOCK_TOLERANCE_SECONDS = 3;
+const EXIT_OPENING_SECONDS = EXIT_SECONDS - 5;
 
 function pixelIndex(region: Region, x: number, y: number) {
   return ((y - region.y) * region.width + x - region.x) * 4;
@@ -128,9 +131,12 @@ export type Sample = {
   remaining: number | null;
   reward: boolean;
   combatMap?: boolean;
+  unmapped?: boolean;
+  blackout?: boolean;
 };
 export type Phase = "waiting" | "combat" | "unreadable" | "provisional" | "reward" | "finished";
 export type Result = { seconds: number; source: "reset" | "reward" };
+type Preview = { seconds: number; endedAt: number; estimated: boolean };
 type Reading = { time: number; remaining: number };
 
 function countdownEnd(reading: Reading) {
@@ -141,20 +147,48 @@ function agree(first: Reading, second: Reading) {
   return Math.abs(countdownEnd(first) - countdownEnd(second)) <= 1000 * CLOCK_TOLERANCE_SECONDS;
 }
 
+function ticks(first: Reading, second: Reading) {
+  return second.time > first.time && second.remaining < first.remaining && agree(first, second);
+}
+
+function exitOpening(reading: Reading) {
+  return reading.remaining >= EXIT_OPENING_SECONDS && reading.remaining <= EXIT_SECONDS;
+}
+
 export class BossTimer {
   phase: Phase = "waiting";
   result: Result | null = null;
   resultTime: number | null = null;
+  preview: Preview | null = null;
+  private startTime = 0;
   private startCandidate: Reading | null = null;
   private combat: Reading | null = null;
-  private startTime = 0;
   private exitCandidate: Reading | null = null;
   private rewardCandidate: Reading | null = null;
+  private blackoutNearExit = false;
+  private collisionCandidate: Reading | null = null;
+  private restartCandidate: Reading | null = null;
+
+  get startedAt() {
+    return this.combat || this.phase === "finished" ? this.startTime : null;
+  }
+
+  matchesCombat(time: number, remaining: number | null) {
+    return this.combat !== null && remaining !== null && agree(this.combat, { time, remaining });
+  }
+
+  hasCombatEvidence() {
+    return this.startCandidate !== null || this.combat !== null;
+  }
 
   observe(sample: Sample) {
     if (sample.remaining === null) {
       if (this.combat) {
         this.phase = sample.reward ? "reward" : "unreadable";
+        const expected = (countdownEnd(this.combat) - sample.time) / 1000;
+        if (sample.blackout && Math.abs(expected - EXIT_SECONDS) <= EXIT_SECONDS - EXIT_OPENING_SECONDS) {
+          this.blackoutNearExit = true;
+        }
       }
       return;
     }
@@ -165,27 +199,39 @@ export class BossTimer {
       const candidate = this.startCandidate;
       if (candidate && agree(candidate, current)) {
         const openingConfirmed = isOpening && candidate.remaining >= FIRST_COMBAT_SECONDS;
-        const combatConfirmed = verifiedCombat && current.time > candidate.time
-          && current.remaining < candidate.remaining;
-        if (openingConfirmed || combatConfirmed) {
-          this.startTime = countdownEnd(candidate) - 1000 * COMBAT_SECONDS;
-          this.combat = current;
-          this.phase = "combat";
-          this.result = null;
-          this.resultTime = null;
-          this.startCandidate = null;
+        const unknownCombat = sample.unmapped && candidate.remaining > LOBBY_SECONDS;
+        if ((openingConfirmed || verifiedCombat || unknownCombat) && ticks(candidate, current)) {
+          this.begin(candidate, current);
           return;
         }
         // A repeated frame is not evidence of a ticking combat clock.
-        if (verifiedCombat && current.remaining === candidate.remaining) return;
+        if (current.remaining === candidate.remaining) return;
       }
-      this.startCandidate = isOpening || (verifiedCombat && current.remaining > EXIT_SECONDS) ? current : null;
+      // A sub-second clear can leave only one readable opening frame. In that
+      // case require a second, independently ticking exit sample.
+      if ((sample.unmapped || sample.reward) && candidate && candidate.remaining >= FIRST_COMBAT_SECONDS
+        && current.time - candidate.time <= QUICK_CLEAR_MS && current.time > candidate.time
+        && current.remaining > 0 && current.remaining <= EXIT_SECONDS) {
+        if (this.exitCandidate && ticks(this.exitCandidate, current)) {
+          const exit = this.exitCandidate;
+          this.begin(candidate, candidate);
+          this.exitCandidate = exit;
+          if (sample.reward) this.finish(current);
+          else this.publishReset(exit);
+          return;
+        }
+        if (exitOpening(current)) this.exitCandidate = current;
+        if (this.exitCandidate) return;
+      }
+      this.exitCandidate = null;
+      this.startCandidate = isOpening || (verifiedCombat && current.remaining > EXIT_SECONDS)
+        || (sample.unmapped && current.remaining > LOBBY_SECONDS) ? current : null;
       return;
     }
 
     if (sample.reward && current.remaining > 0 && current.remaining <= EXIT_SECONDS) {
       this.phase = "reward";
-      if (this.rewardCandidate && agree(this.rewardCandidate, current)) {
+      if (this.rewardCandidate && ticks(this.rewardCandidate, current)) {
         this.finish(current);
       } else {
         this.rewardCandidate = current;
@@ -195,16 +241,39 @@ export class BossTimer {
     this.rewardCandidate = null;
 
     if (agree(this.combat, current)) {
+      if (sample.unmapped && this.collisionCandidate && ticks(this.collisionCandidate, current)) {
+        const seconds = COMBAT_SECONDS - EXIT_SECONDS;
+        this.preview ??= { seconds, endedAt: this.startTime + 1000 * seconds, estimated: true };
+        this.collisionCandidate = null;
+      } else if (sample.unmapped && this.blackoutNearExit && exitOpening(current) && current.remaining < this.combat.remaining) {
+        this.collisionCandidate = current;
+      } else if (!this.collisionCandidate || !agree(this.collisionCandidate, current) || !sample.unmapped) {
+        this.collisionCandidate = null;
+      }
+      this.blackoutNearExit = false;
       this.combat = current;
       this.phase = "combat";
       this.exitCandidate = null;
+      this.restartCandidate = null;
       return;
     }
-    if (this.exitCandidate && agree(this.exitCandidate, current)) {
+    this.blackoutNearExit = false;
+    this.collisionCandidate = null;
+    if (sample.unmapped && current.remaining > LOBBY_SECONDS && !isOpening) {
+      if (this.restartCandidate && ticks(this.restartCandidate, current)) {
+        this.begin(this.restartCandidate, current);
+      } else {
+        this.restartCandidate = current;
+      }
+      return;
+    }
+    this.restartCandidate = null;
+    if (this.exitCandidate && current.remaining > 0 && agree(this.exitCandidate, current)) {
+      if (sample.unmapped && ticks(this.exitCandidate, current)) this.publishReset(this.exitCandidate);
       this.phase = "provisional";
       return;
     }
-    if (current.remaining <= EXIT_SECONDS && current.remaining >= EXIT_SECONDS - 5) {
+    if (exitOpening(current)) {
       this.exitCandidate = current;
       this.phase = "provisional";
       return;
@@ -214,19 +283,42 @@ export class BossTimer {
       this.exitCandidate = null;
       this.startCandidate = isOpening ? current : null;
       this.phase = "waiting";
+      this.preview = null;
       return;
     }
     this.phase = "unreadable";
   }
 
+  private begin(candidate: Reading, current: Reading) {
+    this.startTime = countdownEnd(candidate) - 1000 * COMBAT_SECONDS;
+    this.combat = current;
+    this.phase = "combat";
+    this.result = null;
+    this.resultTime = null;
+    this.preview = null;
+    this.startCandidate = null;
+    this.exitCandidate = null;
+    this.restartCandidate = null;
+  }
+
+  private measure(reading: Reading) {
+    const endedAt = countdownEnd(reading) - 1000 * EXIT_SECONDS;
+    const seconds = Math.round((endedAt - this.startTime) / 1000);
+    return seconds >= 0 && seconds <= COMBAT_SECONDS ? { seconds, endedAt } : null;
+  }
+
+  private publishReset(reading: Reading) {
+    const measured = this.measure(reading);
+    if (measured && (!this.preview || this.preview.estimated)) this.preview = { ...measured, estimated: false };
+  }
+
   private finish(current: Reading) {
     const reset = this.exitCandidate && agree(this.exitCandidate, current) ? this.exitCandidate : null;
     const finishReading = reset ?? current;
-    const clearTime = countdownEnd(finishReading) - 1000 * EXIT_SECONDS;
-    const elapsed = Math.round((clearTime - this.startTime) / 1000);
-    if (elapsed >= 0 && elapsed <= COMBAT_SECONDS) {
-      this.result = { seconds: elapsed, source: reset ? "reset" : "reward" };
-      this.resultTime = clearTime;
+    const measured = this.measure(finishReading);
+    if (measured) {
+      this.result = { seconds: measured.seconds, source: reset ? "reset" : "reward" };
+      this.resultTime = measured.endedAt;
       this.phase = "finished";
     } else {
       this.phase = "waiting";

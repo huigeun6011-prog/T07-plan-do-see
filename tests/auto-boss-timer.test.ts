@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { BossScreenTracker, readBossScreen } from "../lib/ui/auto-boss-screen";
-import { automaticTarget, bossTargets, manualBossTargets, measuredStopwatch, type BossMeasurement, type BossTarget } from "../lib/ui/auto-boss-measurement";
+import { automaticTarget, bossTargets, formatBossDuration, manualBossTargets, measuredStopwatch, parseBossDuration, type BossMeasurement, type BossTarget } from "../lib/ui/auto-boss-measurement";
 import { emptyDraft, setTodoProgress, toChanges, type Baseline } from "../lib/ui/draft";
 import { finishStopwatch } from "../lib/ui/exec";
 
@@ -17,6 +17,10 @@ function combatStart(tracker: BossScreenTracker, practice?: boolean) {
 
 function reward(tracker: BossScreenTracker, second: number, remaining: number, normal = true) {
   return tracker.observe({ time: t(second), remaining, rewardBoss: "limbo", normal });
+}
+
+function unmapped(tracker: BossScreenTracker, second: number, remaining: number | null, blackout = false) {
+  return tracker.observe({ time: t(second), remaining, blackout });
 }
 
 const adela: BossTarget = {
@@ -64,6 +68,87 @@ describe("daily plan auto stopwatch", () => {
     expect(bossTargets(unknown!, [adela])).toEqual([]);
   });
 
+  it("tracks an unmapped 20-minute clock across an interruption and leaves a confirmed reset unnamed", () => {
+    const tracker = new BossScreenTracker();
+    unmapped(tracker, 501, 699);
+    unmapped(tracker, 502, 698);
+    expect(unmapped(tracker, 600, null, true).obscured).toBe(true);
+    expect(unmapped(tracker, 620, 580).obscured).toBe(false);
+    expect(unmapped(tracker, 701, 300).measurement).toBeUndefined();
+    expect(unmapped(tracker, 702, 300).measurement).toBeUndefined();
+    const { measurement } = unmapped(tracker, 703, 298);
+    expect(measurement).toMatchObject({ boss: undefined, normal: false, seconds: 701, endedAt: t(701), estimated: false });
+    expect(unmapped(tracker, 704, 297).measurement).toBeUndefined();
+  });
+
+  it("recognizes a late reward when an identified combat first produces an unnamed reset", () => {
+    const tracker = new BossScreenTracker();
+    combatStart(tracker);
+    unmapped(tracker, 200, 300);
+    const pending = unmapped(tracker, 201, 299).measurement;
+    expect(pending).toMatchObject({ boss: undefined, normal: false });
+    reward(tracker, 215, 285);
+    expect(reward(tracker, 216, 284).measurement).toMatchObject({ id: pending!.id, boss: "limbo", normal: true, seconds: 200 });
+  });
+
+  it("requires two ticking exit readings for a one-frame combat opening and ignores a 10-minute lobby", () => {
+    const tracker = new BossScreenTracker();
+    unmapped(tracker, 0, 600);
+    unmapped(tracker, 1, 599);
+    unmapped(tracker, 10, 300);
+    expect(unmapped(tracker, 11, 299).measurement).toBeUndefined();
+
+    unmapped(tracker, 101, 1199);
+    unmapped(tracker, 102, null, true);
+    unmapped(tracker, 103, 300);
+    expect(unmapped(tracker, 104, 300).measurement).toBeUndefined();
+    expect(unmapped(tracker, 105, 298).measurement).toMatchObject({ seconds: 3, estimated: false });
+  });
+
+  it("marks a collision with an observed blackout as an estimate and upgrades the same result after a later real reset", () => {
+    const tracker = new BossScreenTracker();
+    unmapped(tracker, 1, 1199);
+    unmapped(tracker, 2, 1198);
+    unmapped(tracker, 894, 306);
+    unmapped(tracker, 898, null, true);
+    unmapped(tracker, 900, 300);
+    const provisional = unmapped(tracker, 901, 299).measurement;
+    expect(provisional).toMatchObject({ seconds: 900, endedAt: t(900), estimated: true, boss: undefined });
+    expect(unmapped(tracker, 902, 298).measurement).toBeUndefined();
+    unmapped(tracker, 1030, 300);
+    expect(unmapped(tracker, 1031, 299).measurement).toMatchObject({
+      id: provisional!.id, seconds: 1030, endedAt: t(1030), estimated: false,
+    });
+  });
+
+  it("does not treat a routine countdown or a non-visible interruption at 5 minutes as a clear", () => {
+    const tracker = new BossScreenTracker();
+    unmapped(tracker, 1, 1199);
+    unmapped(tracker, 2, 1198);
+    unmapped(tracker, 850, null, true);
+    unmapped(tracker, 880, 320);
+    unmapped(tracker, 899, null);
+    expect(unmapped(tracker, 900, 300).measurement).toBeUndefined();
+    expect(unmapped(tracker, 901, 299).measurement).toBeUndefined();
+  });
+
+  it("excludes unmapped practice runs, including ones recognized after a result was queued", () => {
+    const tracker = new BossScreenTracker();
+    tracker.observe({ time: t(0), remaining: 600, practice: true });
+    unmapped(tracker, 101, 1199);
+    unmapped(tracker, 102, 1198);
+    unmapped(tracker, 300, 300);
+    const pending = unmapped(tracker, 301, 299).measurement;
+    expect(pending).toBeDefined();
+    expect(tracker.observe({ time: t(302), remaining: 298, practice: true }).discard).toBe(pending!.id);
+    expect(unmapped(tracker, 303, 297).measurement).toBeUndefined();
+
+    tracker.observe({ time: t(401), remaining: 1199, practice: true });
+    unmapped(tracker, 402, 1198);
+    unmapped(tracker, 500, 300);
+    expect(unmapped(tracker, 501, 299).measurement).toBeUndefined();
+  });
+
   it("matches normalized difficulty and identity without relying on plan order", () => {
     const others = [
       { ...adela, todoId: "99", title: "하드 림보" },
@@ -83,6 +168,21 @@ describe("daily plan auto stopwatch", () => {
     expect(manualBossTargets(unknown, [hard, karing, adela, hoyoung])).toEqual([hard, adela, hoyoung]);
     expect(manualBossTargets(unknown, [karing])).toEqual([]);
     expect(manualBossTargets(clear, [hard, karing, adela, hoyoung])).toEqual([adela, hoyoung]);
+  });
+
+  it("makes any eligible registered boss available to an unnamed measurement and accepts an edited duration", () => {
+    const hard = { ...adela, todoId: "99", title: "하드 데미안" };
+    const targets = [hard, adela, hoyoung];
+    const unknown = { ...clear, boss: undefined, normal: false, estimated: true };
+    expect(bossTargets(unknown, targets)).toEqual([]);
+    expect(manualBossTargets(unknown, targets)).toEqual(targets);
+    expect(formatBossDuration(127)).toBe("2:07");
+    expect(parseBossDuration("0:00")).toBe(0);
+    expect(parseBossDuration("20:00")).toBe(1200);
+    expect(parseBossDuration("20:01")).toBeUndefined();
+    expect(parseBossDuration("3:60")).toBeUndefined();
+    const seconds = parseBossDuration("2:18")!;
+    expect(measuredStopwatch({ ...unknown, seconds })).toMatchObject({ elapsedMs: 138_000, startedAt: t(-11) });
   });
 
   it("keeps a measured stopwatch outside the draft until the existing completion action", () => {

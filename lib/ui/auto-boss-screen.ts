@@ -18,11 +18,23 @@ type ScreenSample = {
   rewardBoss?: Boss;
   normal?: boolean;
   practice?: boolean;
+  blackout?: boolean;
 };
 
 function uniqueBoss(check: (boss: Boss) => boolean) {
   const matches = BOSSES.filter(check);
   return matches.length === 1 ? matches[0] : undefined;
+}
+
+function isDarkCrop(pixels: Pixels, width: number, height: number) {
+  const step = 16;
+  for (let y = 0; y < height; y += step) {
+    for (let x = 0; x < width; x += step) {
+      const i = 4 * (y * width + x);
+      if (Math.max(pixels[i], pixels[i + 1], pixels[i + 2]) > 24) return false;
+    }
+  }
+  return true;
 }
 
 export function readBossScreen(
@@ -32,75 +44,112 @@ export function readBossScreen(
   practicePixels: () => Pixels,
 ): ScreenSample {
   const remaining = readTimer(timerPixels, masks);
-  if (remaining === null) return { time, remaining };
+  if (remaining === null) return {
+    time, remaining,
+    blackout: isDarkCrop(timerPixels, REGIONS.timer.width, REGIONS.timer.height)
+      && isDarkCrop(mapPixels, REGIONS.map.width, REGIONS.map.height),
+  };
   const rewardBoss = uniqueBoss((boss) => isRewardMap(mapPixels, masks, boss));
   const combatBoss = rewardBoss ? undefined : uniqueBoss((boss) => isCombatMap(mapPixels, masks, boss));
   const normal = rewardBoss !== undefined && matchesLabel(mapPixels, REGIONS.map, masks.normalRewards[rewardBoss]);
-  const practiceRegion = combatBoss || rewardBoss ? practicePixels() : undefined;
-  const practice = practiceRegion !== undefined && PRACTICE_OFFSETS.some(
+  const practiceRegion = practicePixels();
+  const practice = PRACTICE_OFFSETS.some(
     (dy) => matchesLabel(practiceRegion, REGIONS.practice, masks.practice, dy),
   );
   return { time, remaining, combatBoss, rewardBoss, normal, practice };
 }
 
-// A single pending encounter ties the eventual reward room to its earlier combat map.
 export class BossScreenTracker {
-  private encounter?: { boss: Boss; timer: BossTimer; normal: boolean; practice: boolean };
+  private encounter?: {
+    boss?: Boss;
+    timer: BossTimer;
+    normal: boolean;
+    practice: boolean;
+    emitted: BossTimer["preview"];
+    publishedId?: string;
+  };
   private obscuredSince?: number;
   private lastReading?: { time: number; remaining: number };
 
   observe(sample: ScreenSample) {
-    if (sample.combatBoss && this.encounter?.boss !== sample.combatBoss) {
-      this.encounter = { boss: sample.combatBoss, timer: new BossTimer(), normal: false, practice: false };
+    const combatBoss = sample.combatBoss;
+    if (combatBoss && this.encounter && !this.encounter.boss && this.encounter.timer.matchesCombat(sample.time, sample.remaining)) {
+      this.encounter.boss = combatBoss;
+    }
+    if ((!this.encounter && sample.remaining !== null && !sample.rewardBoss)
+      || (combatBoss && this.encounter?.boss !== combatBoss)) {
+      this.encounter = { boss: combatBoss, timer: new BossTimer(), normal: false, practice: false, emitted: null };
       this.lastReading = undefined;
       this.obscuredSince = undefined;
     }
     const encounter = this.encounter;
     if (!encounter) return { obscured: false };
-    if (sample.rewardBoss && sample.rewardBoss !== encounter.boss) {
+    if (encounter.boss && sample.rewardBoss && sample.rewardBoss !== encounter.boss) {
       this.encounter = undefined;
       this.obscuredSince = undefined;
       return { obscured: false };
     }
 
-    const reward = sample.rewardBoss === encounter.boss;
-    const combatMap = sample.combatBoss === encounter.boss;
-    const reading = sample.remaining !== null && (reward || combatMap) ? sample.remaining : null;
+    const reward = sample.rewardBoss !== undefined && sample.rewardBoss === encounter.boss;
+    const combatMap = combatBoss !== undefined && combatBoss === encounter.boss;
+    // Recognizing a reward alone doesn't identify the combat that started
+    // this timer. Its ticking clock is still useful for a manual result.
+    const unmapped = !reward && !combatMap;
+    const reading = sample.remaining;
     // A frozen feed is common when a fullscreen game loses its display. A fresh
     // number resumes the same clock, but repeated images alone cannot confirm a clear.
     const frozen = reading !== null && this.lastReading?.remaining === reading
       && sample.time - this.lastReading.time > 2000;
-    const repeatedReward = reward && reading === this.lastReading?.remaining;
+    const repeated = reading !== null && reading === this.lastReading?.remaining;
     if (reading !== null && this.lastReading?.remaining !== reading) {
       this.lastReading = { time: sample.time, remaining: reading };
     }
     if (reading === null || frozen) this.obscuredSince ??= sample.time;
     else this.obscuredSince = undefined;
 
-    if (sample.practice) encounter.practice = true;
     if (reward && sample.normal) encounter.normal = true;
     const wasMeasured = encounter.timer.phase !== "waiting";
-    if (reward || combatMap || wasMeasured) {
-      encounter.timer.observe({ time: sample.time, remaining: frozen || repeatedReward ? null : reading, reward, combatMap });
-    }
-    if (encounter.timer.phase === "waiting" && wasMeasured) {
+    const previousStart = encounter.timer.startedAt;
+    if (!repeated || frozen) encounter.timer.observe({
+      time: sample.time, remaining: frozen ? null : reading, reward, combatMap, unmapped, blackout: sample.blackout,
+    });
+    const newStart = previousStart !== null && encounter.timer.startedAt !== previousStart;
+    if (newStart || (encounter.timer.phase === "waiting" && wasMeasured)) {
+      encounter.boss = combatBoss;
       encounter.normal = false;
-      encounter.practice = sample.practice === true;
+      encounter.practice = false;
+      encounter.emitted = null;
+      encounter.publishedId = undefined;
     }
-    const result = encounter.timer.result;
-    const endedAt = encounter.timer.resultTime;
-    if (encounter.timer.phase === "finished" && result && endedAt !== null) {
+    if (encounter.timer.hasCombatEvidence() || encounter.timer.result) {
+      if (sample.practice) encounter.practice = true;
+    } else {
+      encounter.practice = false;
+    }
+    const { result, resultTime, preview, startedAt, phase } = encounter.timer;
+    const finished = phase === "finished" && result && resultTime !== null
+      ? { seconds: result.seconds, endedAt: resultTime, estimated: false }
+      : null;
+    const measurement = finished ?? (preview !== encounter.emitted ? preview : null);
+    encounter.emitted = preview;
+    const discard = encounter.practice ? encounter.publishedId : undefined;
+    if (discard) encounter.publishedId = undefined;
+    const available = measurement && startedAt !== null && !encounter.practice ? {
+      id: `capture:${Math.round(startedAt / 1000)}`,
+      ...measurement,
+      boss: finished ? encounter.boss : undefined,
+      normal: !!finished && encounter.normal,
+    } satisfies BossMeasurement : undefined;
+    if (available) encounter.publishedId = available.id;
+    if (finished) {
       this.encounter = undefined;
       this.lastReading = undefined;
       this.obscuredSince = undefined;
-      return {
-        obscured: false,
-        measurement: encounter.practice ? undefined : {
-          id: `${encounter.boss}:${Math.round(endedAt / 1000)}`,
-          boss: encounter.boss, normal: encounter.normal, seconds: result.seconds, endedAt,
-        } satisfies BossMeasurement,
-      };
     }
-    return { obscured: this.obscuredSince !== undefined && wasMeasured && encounter.timer.phase !== "finished" };
+    return {
+      obscured: this.obscuredSince !== undefined && wasMeasured && !finished,
+      measurement: available,
+      discard,
+    };
   }
 }

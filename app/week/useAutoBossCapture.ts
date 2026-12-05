@@ -24,12 +24,16 @@ function createCrop(video: HTMLVideoElement, region: typeof BOSS_CAPTURE_REGIONS
   };
 }
 
-export function useAutoBossCapture(enabled: boolean, onMeasurement: (result: BossMeasurement) => void) {
+export function useAutoBossCapture(
+  enabled: boolean,
+  onMeasurement: (result: BossMeasurement) => void,
+  onDiscard: (id: string) => void,
+) {
   const [status, setStatus] = useState<CaptureStatus>("off");
   const [message, setMessage] = useState<string>();
   const active = useRef<Capture | null>(null);
-  const receive = useRef(onMeasurement);
-  receive.current = onMeasurement;
+  const receive = useRef({ onMeasurement, onDiscard });
+  receive.current = { onMeasurement, onDiscard };
 
   useEffect(() => {
     if (!enabled) {
@@ -118,7 +122,8 @@ export function useAutoBossCapture(enabled: boolean, onMeasurement: (result: Bos
           const result = tracker.observe(readBossScreen(now, timer(), map(), practice));
           setStatus(result.obscured ? "obscured" : "watching");
           setMessage(undefined);
-          if (result.measurement) receive.current(result.measurement);
+          if (result.discard) receive.current.onDiscard(result.discard);
+          if (result.measurement) receive.current.onMeasurement(result.measurement);
         } catch {
           finish("error", "공유 화면을 읽을 수 없습니다");
         }

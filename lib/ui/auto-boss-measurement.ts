@@ -1,4 +1,4 @@
-import type { Boss } from "../../scripts/maple-boss-timer/boss-timer";
+import { COMBAT_SECONDS, type Boss } from "../../scripts/maple-boss-timer/boss-timer";
 import { difficultyBadge, displayName } from "./difficulty";
 import type { Stopwatch } from "./exec";
 
@@ -10,10 +10,11 @@ export const BOSS_NAMES: Record<Boss, string> = {
 
 export type BossMeasurement = {
   id: string;
-  boss: Boss;
+  boss?: Boss;
   normal: boolean;
   seconds: number;
   endedAt: number;
+  estimated?: boolean;
 };
 
 export type BossTarget = {
@@ -31,10 +32,11 @@ function targetBoss(title: string): Boss | undefined {
 }
 
 export function bossTargets(measurement: BossMeasurement, targets: readonly BossTarget[]) {
-  return measurement.normal ? manualBossTargets(measurement, targets) : [];
+  return measurement.boss && measurement.normal && !measurement.estimated ? manualBossTargets(measurement, targets) : [];
 }
 
 export function manualBossTargets(measurement: BossMeasurement, targets: readonly BossTarget[]) {
+  if (!measurement.boss) return targets;
   return targets.filter((target) => targetBoss(target.title) === measurement.boss
     && (!measurement.normal || difficultyBadge(target.title)?.letter === "N"));
 }
@@ -46,6 +48,17 @@ export function automaticTarget(targets: readonly BossTarget[], characterHint: s
     if (targets.length > 1) return undefined;
   }
   return targets.length === 1 ? targets[0] : undefined;
+}
+
+export function formatBossDuration(seconds: number) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+export function parseBossDuration(text: string) {
+  const match = /^(\d{1,2}):([0-5]\d)$/.exec(text.trim());
+  if (!match) return undefined;
+  const seconds = 60 * Number(match[1]) + Number(match[2]);
+  return seconds <= COMBAT_SECONDS ? seconds : undefined;
 }
 
 export function measuredStopwatch(measurement: BossMeasurement): Stopwatch {
