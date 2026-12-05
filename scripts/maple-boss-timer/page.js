@@ -1,4 +1,4 @@
-import { BossTimer, isRewardMap, readTimer, REGIONS } from "/boss-timer.js";
+import { BossTimer, isCombatMap, isRewardMap, readTimer, REGIONS } from "/boss-timer.js";
 
 const boss = document.querySelector("#boss");
 const start = document.querySelector("#start");
@@ -69,8 +69,10 @@ function watch(capture) {
         status.textContent = "화면 비율이 달라요. 메이플이 켜진 16:9 모니터 전체를 공유해 주세요.";
       } else {
         const timer = readTimer(cropTimer(), calibration);
-        const reward = isRewardMap(cropMap(), calibration, boss.value);
-        capture.tracker.observe({ time: now, remaining: timer, reward });
+        const mapPixels = cropMap();
+        const reward = isRewardMap(mapPixels, calibration, boss.value);
+        const combatMap = !reward && timer !== null && isCombatMap(mapPixels, calibration, boss.value);
+        capture.tracker.observe({ time: now, remaining: timer, reward, combatMap });
         remaining.textContent = timer === null ? "—" : stamp(timer);
         map.textContent = reward ? rewardNames[boss.value] : "—";
         status.textContent = phases[capture.tracker.phase];

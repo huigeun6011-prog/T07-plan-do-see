@@ -1,5 +1,5 @@
 export const REGIONS = {
-  map: { x: 80, y: 10, width: 420, height: 44 },
+  map: { x: 80, y: 10, width: 420, height: 110 },
   timer: { x: 1080, y: 120, width: 390, height: 130 },
 } as const;
 
@@ -7,7 +7,11 @@ export type Boss = "limbo" | "karing" | "hyungseong";
 type Point = readonly [number, number];
 type Region = typeof REGIONS[keyof typeof REGIONS];
 type Shape = { lit: Point[]; dark: Point[] };
-export type Calibration = { timerLabel: Shape; rewardNames: Record<Boss, Shape> };
+export type Calibration = {
+  timerLabel: Shape;
+  rewardNames: Record<Boss, Shape>;
+  combatNames: Record<Boss, Shape[]>;
+};
 export type Pixels = Uint8Array | Uint8ClampedArray;
 
 const DIGITS = [0b0111111, 0b0000110, 0b1011011, 0b1001111, 0b1100110,
@@ -101,16 +105,29 @@ export function readTimer(pixels: Pixels, calibration: Calibration): number | nu
   return seconds <= COMBAT_SECONDS ? seconds : null;
 }
 
-export function isRewardMap(pixels: Pixels, calibration: Calibration, boss: Boss) {
+function matchesMapName(pixels: Pixels, name: Shape) {
   for (let dy = -2; dy <= 2; dy++) {
     for (let dx = -2; dx <= 2; dx++) {
-      if (matchShape(pixels, REGIONS.map, calibration.rewardNames[boss], dx, dy) >= 0.87) return true;
+      if (matchShape(pixels, REGIONS.map, name, dx, dy) >= 0.87) return true;
     }
   }
   return false;
 }
 
-export type Sample = { time: number; remaining: number | null; reward: boolean };
+export function isRewardMap(pixels: Pixels, calibration: Calibration, boss: Boss) {
+  return matchesMapName(pixels, calibration.rewardNames[boss]);
+}
+
+export function isCombatMap(pixels: Pixels, calibration: Calibration, boss: Boss) {
+  return calibration.combatNames[boss].some((name) => matchesMapName(pixels, name));
+}
+
+export type Sample = {
+  time: number;
+  remaining: number | null;
+  reward: boolean;
+  combatMap?: boolean;
+};
 export type Phase = "waiting" | "combat" | "unreadable" | "provisional" | "reward" | "finished";
 export type Result = { seconds: number; source: "reset" | "reward" };
 type Reading = { time: number; remaining: number };
@@ -142,19 +159,24 @@ export class BossTimer {
     const current = { time: sample.time, remaining: sample.remaining };
     const isOpening = !sample.reward && current.remaining >= FIRST_COMBAT_SECONDS;
     if (!this.combat) {
-      if (!isOpening) {
-        this.startCandidate = null;
-        return;
+      const verifiedCombat = !sample.reward && sample.combatMap === true;
+      const candidate = this.startCandidate;
+      if (candidate && agree(candidate, current)) {
+        const openingConfirmed = isOpening && candidate.remaining >= FIRST_COMBAT_SECONDS;
+        const combatConfirmed = verifiedCombat && current.time > candidate.time
+          && current.remaining < candidate.remaining;
+        if (openingConfirmed || combatConfirmed) {
+          this.startTime = countdownEnd(candidate) - 1000 * COMBAT_SECONDS;
+          this.combat = current;
+          this.phase = "combat";
+          this.result = null;
+          this.startCandidate = null;
+          return;
+        }
+        // A repeated frame is not evidence of a ticking combat clock.
+        if (verifiedCombat && current.remaining === candidate.remaining) return;
       }
-      if (!this.startCandidate || !agree(this.startCandidate, current)) {
-        this.startCandidate = current;
-        return;
-      }
-      this.startTime = countdownEnd(this.startCandidate) - 1000 * COMBAT_SECONDS;
-      this.combat = current;
-      this.phase = "combat";
-      this.result = null;
-      this.startCandidate = null;
+      this.startCandidate = isOpening || (verifiedCombat && current.remaining > EXIT_SECONDS) ? current : null;
       return;
     }
 

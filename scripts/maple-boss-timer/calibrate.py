@@ -31,6 +31,28 @@ def crop_bytes(image, x, y, width, height):
     return base64.b64encode(cropped.tobytes()).decode("ascii")
 
 
+# Bounds cover each map name without its difficulty suffix, including the
+# second name row in the expanded minimap. All coordinates are in QHD pixels.
+COMBAT_MAPS = {
+    "limbo": [
+        ("\ub9bc\ubcf4_1\ud398.jpg", (195, 14, 368, 39)),
+        ("\ub9bc\ubcf4_2\ud398_\ub05d.jpg", (195, 14, 368, 39)),
+        ("\ub9bc\ubcf4_3\ud398_\ud074\ub9ac\uc5b4\uc9c1\uc804.jpg", (195, 14, 321, 39)),
+    ],
+    "karing": [
+        ("\uce74\ub9c1_!\ud398_\ud63c\ub3c8\ub05d.jpg", (92, 89, 229, 114)),
+        ("\uce74\ub9c1_1\ud398_\uad81\uae30\ub05d.jpg", (92, 89, 224, 114)),
+        ("\uce74\ub9c1_1\ud398_\ub3c4\uc62c.jpg", (92, 89, 225, 114)),
+        ("\uce74\ub9c1_2\ud398_\ub05d.jpg", (92, 89, 197, 114)),
+        ("\uce74\ub9c1_2\ud398_\ub05d\uc9c1\uc804.jpg", (92, 89, 247, 114)),
+    ],
+    "hyungseong": [
+        ("\ud749\uc131_\uc2dc\uc791.jpg", (92, 89, 220, 114)),
+        ("\ud749\uc131_\ub05d\uc9c1\uc804.jpg", (92, 89, 261, 114)),
+    ],
+}
+
+
 directory = Path(sys.argv[1])
 if len(sys.argv) > 2 and sys.argv[2] == "--fixtures":
     samples = []
@@ -38,7 +60,7 @@ if len(sys.argv) > 2 and sys.argv[2] == "--fixtures":
         image = image_at(directory, path.name)
         samples.append({
             "name": path.name,
-            "map": crop_bytes(image, 80, 10, 420, 44),
+            "map": crop_bytes(image, 80, 10, 420, 110),
             "timer": crop_bytes(image, 1080, 120, 390, 130),
         })
     print(json.dumps(samples))
@@ -48,6 +70,10 @@ else:
     hyungseong = image_at(directory, "\ud749\uc131_\ubcf4\uc0c1\ubc29.jpg")
     print(json.dumps({
         "timerLabel": shape(limbo, 1115, 128, 1212, 154),
+        "combatNames": {
+            boss: [shape(image_at(directory, name), *bounds) for name, bounds in images]
+            for boss, images in COMBAT_MAPS.items()
+        },
         "rewardNames": {
             "limbo": shape(limbo, 196, 15, 350, 38),
             "karing": shape(karing, 171, 15, 350, 38),
