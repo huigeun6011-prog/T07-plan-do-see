@@ -32,27 +32,56 @@ type Timers = {
   reset: (id: string) => void;
 };
 
-function PlanCards({ segments, items, names, colors, renderTile }: {
+export type AutoBossPanel = {
+  status: "off" | "connecting" | "watching" | "obscured" | "error";
+  toggle: () => void;
+  message?: string;
+  pending: readonly {
+    id: string; seconds: number; title?: string;
+    options: readonly { todoId: string; title: string; character: string; imageUrl?: string | null }[];
+  }[];
+  assign: (measurementId: string, todoId: string) => void;
+  dismiss: (measurementId: string) => void;
+  outside: readonly { todoId: string; characterId: string }[];
+};
+
+function PlanCards({ segments, items, names, colors, renderTile, outside, renderOutside }: {
   segments: Segment[]; items: readonly DopingItem[]; names: ReadonlyMap<string, string>; colors: ReadonlyMap<string, string>;
   renderTile: (g: RunGroup, owner: string) => ReactNode;
+  outside?: ReadonlyMap<string, string[]>;
+  renderOutside?: (id: string, owner: string) => ReactNode;
 }) {
+  const sections: { characterId: string; segment?: Segment }[] = segments.map((segment) => ({ characterId: segment.characterId, segment }));
+  const lastSection = new Map(sections.map(({ characterId }, i) => [characterId, i]));
+  for (const characterId of outside?.keys() ?? []) {
+    if (lastSection.has(characterId)) continue;
+    lastSection.set(characterId, sections.length);
+    sections.push({ characterId });
+  }
   return (
     <div className="pd-hl" role="region" aria-label="계획" tabIndex={0}>
-      {segments.map((seg, i) => {
-        const { cols } = segmentView(seg, items);
-        const color = colors.get(seg.characterId);
-        const name = names.get(seg.characterId);
+      {sections.map(({ characterId, segment }, i) => {
+        const cols = segment ? segmentView(segment, items).cols : [];
+        const color = colors.get(characterId);
+        const name = names.get(characterId);
+        const additions = lastSection.get(characterId) === i ? outside?.get(characterId) : undefined;
         const groups = [...new Map(cols.flatMap((c) => c.runs.map((g) => [g.run.todoId, g] as const))).values()];
         return (
-          <section key={`${seg.characterId}:${i}`} className="pd-hseg" style={color ? ({ "--cc": color } as CSSProperties) : undefined}>
+          <section key={`${characterId}:${i}`} className="pd-hseg" style={color ? ({ "--cc": color } as CSSProperties) : undefined}>
             <div className="pd-hseghead">
               <CharacterFace name={name ?? ""} />
               {name && <span className="pd-segname" title={name}>{name}</span>}
-              <span className="pd-segmin">{segmentTotalMinutes(seg)}{PLAN_TEXT.minutes}</span>
+              {segment && <span className="pd-segmin">{segmentTotalMinutes(segment)}{PLAN_TEXT.minutes}</span>}
             </div>
-            <div className="pd-hruns">
+            {segment && <div className="pd-hruns">
               {groups.map((g) => <div key={g.run.todoId} className="pd-hrun">{renderTile(g, name ?? "")}</div>)}
-            </div>
+            </div>}
+            {!!additions?.length && renderOutside && (
+              <div className="pd-hruns pd-bossextras" data-divided={segment ? "1" : undefined} role="group" aria-label={name ? `${name}, 계획 밖 보스` : "계획 밖 보스"}>
+                <span className="pd-bossextramark" title="계획 밖 보스"><PlusIcon /></span>
+                {additions.map((id) => <div key={id} className="pd-hrun">{renderOutside(id, name ?? "")}</div>)}
+              </div>
+            )}
           </section>
         );
       })}
@@ -191,9 +220,9 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
 export type DayPlanner = ReturnType<typeof useDayPlanner>;
 
 // The collapsible `오늘 계획` panel between the summary and the character cards.
-export function DayPanel({ planner: pl, data, loading, failed = false, onRetry = () => {}, open, onToggle, colors, ctx, timers, icons }: {
+export function DayPanel({ planner: pl, data, loading, failed = false, onRetry = () => {}, open, onToggle, colors, ctx, timers, icons, autoBoss }: {
   icons: Record<string, string>; planner: DayPlanner; data: DayLoad | null; loading: boolean; failed?: boolean; onRetry?: () => void; open: boolean; onToggle: () => void; colors: Map<string, string>;
-  ctx: WeekTileContext; timers: Timers;
+  ctx: WeekTileContext; timers: Timers; autoBoss?: AutoBossPanel;
 }) {
   const { stored, items, monthly, todoById, names, plan, rec, minutes } = pl;
   const showStored = !!stored && !pl.revising;
@@ -206,6 +235,7 @@ export function DayPanel({ planner: pl, data, loading, failed = false, onRetry =
   const [history, setHistory] = useState<DayPlanDetail[] | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyError, setHistoryError] = useState(false);
+  const [pendingOpen, setPendingOpen] = useState(false);
   const storedId = stored?.plan.id;
   const loadingHistory = useRef(false);
   const currentId = useRef(storedId);
@@ -229,8 +259,25 @@ export function DayPanel({ planner: pl, data, loading, failed = false, onRetry =
   const barLabel = summary
     ? `오늘 계획, ${summary.slice("오늘 ".length)}${showStored ? " 완료" : ""}, ${revenue}${showStored ? ", 확정됨" : ""}`
     : "오늘 계획";
+  const outside = new Map<string, string[]>();
+  if (showStored) for (const { todoId, characterId } of autoBoss?.outside ?? []) {
+    if (storedPicks.has(todoId) || todoById.get(todoId)?.kind !== "boss") continue;
+    const ids = outside.get(characterId) ?? [];
+    if (!ids.includes(todoId)) outside.set(characterId, [...ids, todoId]);
+  }
+  const outsideContext = { ...ctx, pick: undefined };
   const cards = (
-    <PlanCards segments={segments} items={items} names={names} colors={colors} renderTile={(g, owner) => {
+    <PlanCards segments={segments} items={items} names={names} colors={colors} outside={outside} renderOutside={(id, owner) => {
+      const todo = todoById.get(id);
+      if (!todo) return null;
+      return (
+        <>
+          <WeekTile todo={todo} monthly={monthly.has(id)} owner={owner} ctx={outsideContext} />
+          <TimerPill title={todo.title} timer={timers.get(id)} plannedMinutes={todo.expected_minutes ?? 0}
+            canStart={!todo.is_done} onToggle={() => timers.toggle(id)} onReset={() => timers.reset(id)} />
+        </>
+      );
+    }} renderTile={(g, owner) => {
       const id = g.run.todoId;
       const todo = todoById.get(id);
       const pick = storedPicks.get(id);
@@ -372,9 +419,15 @@ export function DayPanel({ planner: pl, data, loading, failed = false, onRetry =
     );
   }
   // The panel expands downward (grid rows 0fr -> 1fr), so nothing jumps; closed, it is out of the tab order.
+  const showAutoBoss = !!autoBoss && (!!stored || autoBoss.pending.length > 0 || autoBoss.status !== "off");
+  const showPending = showAutoBoss && pendingOpen && autoBoss.pending.length > 0;
   return (
     <div className="pd-fold pd-dayfold" data-open={open ? "1" : undefined}>
-      {header}
+      <div className="pd-dayhead">
+        {header}
+        {showAutoBoss && <AutoBossButtons autoBoss={autoBoss} pendingOpen={showPending} onTogglePending={() => setPendingOpen(!showPending)} />}
+      </div>
+      {showPending && <BossMeasurementList autoBoss={autoBoss} />}
       <div className="pd-dayx" data-open={open ? "1" : undefined} inert={!open} aria-hidden={!open}>
         <div className="pd-dayxin">
           <section id="pd-daypanel" className="pd-day" aria-label="오늘 계획">{body}</section>
@@ -386,6 +439,88 @@ export function DayPanel({ planner: pl, data, loading, failed = false, onRetry =
 
 function ClockIcon() {
   return <svg className="pd-i" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5" /><path d="M10 6.5V10l2.5 1.5" /></svg>;
+}
+
+function PlusIcon() {
+  return <svg className="pd-i" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5v10M5 10h10" /></svg>;
+}
+
+const CAPTURE_STATUS = {
+  off: { action: "자동 측정 시작", detail: "자동 측정 꺼짐" },
+  connecting: { action: "자동 측정 연결 취소", detail: "화면 공유 연결 중" },
+  watching: { action: "자동 측정 중지", detail: "자동 측정 중" },
+  obscured: { action: "자동 측정 중지", detail: "화면 판독 대기 중" },
+  error: { action: "자동 측정 다시 시작", detail: "화면 공유 오류" },
+};
+
+function AutoBossButtons({ autoBoss, pendingOpen, onTogglePending }: {
+  autoBoss: AutoBossPanel; pendingOpen: boolean; onTogglePending: () => void;
+}) {
+  const { action, detail } = CAPTURE_STATUS[autoBoss.status];
+  const announcement = autoBoss.message ? `${detail}. ${autoBoss.message}` : detail;
+  return (
+    <div className="pd-bosscapture" role="group" aria-label="보스 자동 측정">
+      <button type="button" className="pd-ab pd-capturebtn" data-capture={autoBoss.status} aria-label={action}
+        aria-describedby="pd-bosscapturestatus" title={`${action} · ${announcement}`} onClick={autoBoss.toggle}>
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <rect x="2.5" y="3.5" width="15" height="10.5" rx="1.7" />
+          <path d="M7 17h6M10 14v3" />
+          {autoBoss.status === "off" && <path d="m8.5 6.5 3.5 2.25-3.5 2.25z" />}
+          {autoBoss.status === "connecting" && <path d="M7 8.8h.01M10 8.8h.01M13 8.8h.01" />}
+          {autoBoss.status === "watching" && <rect x="8" y="6.8" width="4" height="4" rx=".4" />}
+          {autoBoss.status === "obscured" && <path d="M8.4 6.8v4M11.6 6.8v4" />}
+          {autoBoss.status === "error" && <path d="M10 6.4v2.9M10 11.3v.01" />}
+        </svg>
+      </button>
+      <span className="pd-dayvisuallyhidden" role="status" id="pd-bosscapturestatus">{announcement}</span>
+      {autoBoss.pending.length > 0 && (
+        <button type="button" className="pd-ab pd-bosspendingbtn" aria-expanded={pendingOpen} aria-controls="pd-bosspending"
+          aria-label={`연결 대기 ${autoBoss.pending.length}건`} title="연결 대기" onClick={onTogglePending}>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="6.3" /><path d="M9 5.5v3.8l2.2 1.3" /></svg>
+          <span aria-hidden="true">{autoBoss.pending.length}</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+function BossMeasurementList({ autoBoss }: { autoBoss: AutoBossPanel }) {
+  return (
+    <section id="pd-bosspending" className="pd-bosspending" aria-label="연결 대기">
+      <ul>
+        {autoBoss.pending.map((result) => {
+          const time = `${Math.floor(result.seconds / 60)}:${String(result.seconds % 60).padStart(2, "0")}`;
+          const label = result.title ? `${result.title}, ${time}` : time;
+          const sameBoss = result.options.every((option) => option.title === result.options[0]?.title);
+          const image = sameBoss ? result.options.find((option) => option.imageUrl)?.imageUrl : undefined;
+          return (
+            <li key={result.id}>
+              <span className="pd-bossresult" aria-label={label} title={label}>
+                {image ? <img src={image} alt="" className="pd-bossresultimg" /> : <ClockIcon />}
+                <span>{time}</span>
+              </span>
+              <div className="pd-bosschoices" role="group" aria-label={`${label}, 연결할 보스`}>
+                {result.options.map((option) => {
+                  const name = `${option.character}, ${option.title}`;
+                  return (
+                    <button type="button" className="pd-bosschoice" key={option.todoId} title={name} aria-label={`${name}에 ${time} 연결`}
+                      onClick={() => autoBoss.assign(result.id, option.todoId)}>
+                      {!sameBoss && option.imageUrl && <img src={option.imageUrl} alt="" className="pd-bossresultimg" />}
+                      <CharacterFace name={option.character} />
+                      <span>{sameBoss ? option.character : `${option.character} · ${option.title}`}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <button type="button" className="pd-ab pd-bossdismiss" aria-label={`${label} 연결 대기에서 지우기`} title="지우기" onClick={() => autoBoss.dismiss(result.id)}>
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8m0-8-8 8" /></svg>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
 }
 
 function SnapshotTile({ pick, kind, imageUrl, orphan = false }: { pick: DayPlanPick; kind: "boss" | "mission"; imageUrl: string | null; orphan?: boolean }) {
