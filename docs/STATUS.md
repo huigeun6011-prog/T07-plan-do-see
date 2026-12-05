@@ -3,7 +3,7 @@
 > The first thing a new agent reads after `AGENTS.md`. Keep it short and true. Owned by the Orchestrator. The long task 6 status is archived in `docs/history/status-task6-and-early-task7-2026-12-04.md`.
 
 - **Phase:** ALEPH task 7 (accounts, sessions, access control) in progress. Task 6 is submitted and frozen.
-- **Last updated:** 2026-12-04 by Claude (Orchestrator), written for a handoff to another computer.
+- **Last updated:** 2026-12-05 by Codex (Orchestrator).
 
 ## Summary
 
@@ -22,6 +22,10 @@ This repository (`T07-plan-do-see`) is the task 6 diary extended for task 7. Tas
 - Evidence for the submission and the submission text: `docs/SUBMISSION-T07.md` is a skeleton with the facts known so far and a list of what still has to be recorded.
 
 **Not verified yet:** a session issued before a password reset is rejected afterwards (T07-C114; the service setting `Revoke Sessions On Reset` is ON); the stored password hash format in `neon_auth` (scrypt is the Better Auth default per its docs); Vercel firewall rate limits on `/api/auth/*` (the Hobby plan limits were not checked; no firewall config exists); the signed-in screens were seen by the human and, on a local dev server, by the Orchestrator on 2026-12-04 only.
+
+## Work in flight
+
+- Standalone boss timer prototype on `feat/boss-timer-prototype` (`f125127`) in the sibling worktree `T07-boss-timer-prototype`. The Firefox test page is open at `http://127.0.0.1:10595/`. Start it from that worktree with `node scripts/maple-boss-timer/server.mjs <path-to-private-boss-timer-fixtures>`. The recognizer reads one sample per second and checks the selected boss's reward map. Six standalone checks passed, including all 21 supplied timer readings and the simulated five-minute collision. Reward templates were calibrated on the same positive screenshots. Live capture and a full boss run still need verification. The diary integration and five-day run remain parked.
 
 ## Next step
 
@@ -65,4 +69,5 @@ This repository (`T07-plan-do-see`) is the task 6 diary extended for task 7. Tas
 - 2026-12-04: auth = Neon Auth (ADR 0013); owner scoping with `owner_id` text on six tables and an `OwnerId` parameter on every db function (ADR 0014, plan 0004); one-phase schema change because the task 7 site was an unused copy; the claim script handles the empty plans created at the first page load; a JSON API for graded evidence is planned (server actions cannot return 403 or 404).
 - 2026-12-04: only the owner uses the app: allowlist (fail closed), email verification code once at sign-up, sign-up closed at the service, no CAPTCHA (T07-C01), rate limit if the plan allows; Google sign-in discarded; password reset by email code added after the human forgot the password; sign-out is an icon; credit line on every screen.
 - 2026-12-04: the five-day run and the auto-timer module are PARKED (plan 0005).
+- 2026-12-05: approved a standalone boss timer prototype, to verify timing on three supplied boss samples before designing the diary workflow. Use full-display Firefox capture because the MapleStory window stream froze in the local test. Verify clears against the reward map so a transition at exactly five minutes can still be measured.
 - Task 6 decisions: `docs/history/decision-log-2026-11.md` and the archived status.
