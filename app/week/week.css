@@ -276,9 +276,9 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-clock:active { filter: brightness(.92); }
 
 /* ===== drag and drop reorder (edit mode) ===== */
-.pd-wtile[data-dragging="1"] > * { visibility: hidden; }
-.pd-wtile[data-dragging="1"] { position: relative; }
-.pd-wtile[data-dragging="1"]::before { content: ""; position: absolute; top: 20px; left: 8px; width: 56px; height: 56px; box-sizing: border-box; border-radius: 4px; border: 2px dashed var(--line); }
+:is(.pd-wtile, .pd-daydrag)[data-dragging="1"] > * { visibility: hidden; }
+:is(.pd-wtile, .pd-daydrag)[data-dragging="1"] { position: relative; }
+:is(.pd-wtile, .pd-daydrag)[data-dragging="1"]::before { content: ""; position: absolute; top: 20px; left: 8px; width: 56px; height: 56px; box-sizing: border-box; border-radius: 4px; border: 2px dashed var(--line); }
 .pd-lift { cursor: grabbing; transform: scale(1.05); filter: drop-shadow(0 8px 14px rgba(20,24,32,.28)); background: var(--card); border-radius: var(--r-sm); }
 
 /* a selected boss candidate dims all the others */
@@ -356,12 +356,11 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-dayact { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 .pd-hint { display: inline-flex; color: var(--dim); }
 .pd .pd-confirm { min-height: 44px; min-width: 88px; padding: 0 20px; border-radius: var(--r-sm); border: 1px solid var(--fg); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; }
+.pd .pd-confirm-icon { min-height: 40px; }
 .pd-hl { min-width: 0; display: flex; gap: 12px; align-items: flex-start; overflow-x: auto; padding: 3px 2px 8px; }
 .pd-hl:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.pd-hseg { flex: none; display: grid; gap: 8px; padding: 10px 12px; border-radius: var(--r-card); background: var(--card); border: 2px solid var(--cc, var(--line)); }
-.pd-hseg { width: max-content; }
-.pd-hseghead { --pd-icon: 32px; display: flex; align-items: center; gap: 8px; }
-.pd-hseghead > .pd-icon { outline: 3px solid var(--cc, var(--line)); outline-offset: 1px; margin: 3px; }
+.pd-hseg { flex: none; display: grid; width: max-content; gap: 8px; border-radius: var(--r-card); background: var(--card); border: 2px solid var(--cc, var(--line)); }
+.pd-hrow { padding: 0 12px 10px; }
 .pd-segmin { font-size: .8rem; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pd-segname { font-weight: 800; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9em; }
 .pd-hruns { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 10px; }
@@ -421,19 +420,24 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd .pd-bosspendingbtn { width: auto; min-width: 44px; display: flex; justify-content: center; gap: 2px; padding: 0 6px; }
 .pd-bosspendingbtn span { font-size: .7rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .pd .pd-bosspendingbtn[aria-expanded="true"] { background: var(--line); }
-.pd-bosscapture button:focus-visible, .pd-bosspending button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.pd-bosscapture button:focus-visible, .pd-bosspending :is(button, input, select):focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .pd-dayvisuallyhidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .pd-bosspending { min-width: 0; margin: 2px 14px 10px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--card); }
 .pd-bosspending ul { list-style: none; padding: 0; margin: 0; }
-.pd-bosspending li { display: grid; grid-template-columns: max-content minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 5px 0; }
+.pd-bosspending li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 5px 0; }
 .pd-bosspending li + li { border-top: 1px solid var(--line); }
 .pd-bossresult { display: flex; align-items: center; gap: 5px; font-size: .84rem; font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pd-bossresultimg { width: 24px; height: 24px; border-radius: 5px; object-fit: cover; }
+.pd-bossassign { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
 .pd-bosschoices { display: flex; flex-wrap: wrap; gap: 5px; }
 .pd .pd-bosschoice { --pd-icon: 23px; display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-height: 35px; padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--tile); }
 .pd-bosschoice > span { max-width: 11em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .74rem; }
+.pd-bossassign :is(input, select, .pd-bosslink) { min-height: 34px; max-width: 100%; padding: 3px 7px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--tile); color: inherit; font: inherit; font-size: .78rem; }
+.pd-bossduration { width: 4.3rem; font-variant-numeric: tabular-nums; text-align: center; }
+.pd-bossduration[aria-invalid="true"] { border-color: var(--err); }
+.pd-bosschoices :is(button, select):disabled { opacity: .55; }
 .pd .pd-bossdismiss { width: 32px; height: 32px; background: none; }
-.pd-bossextras { position: relative; padding-left: 21px; }
+.pd-bossextras { position: relative; margin: 0 12px 10px; padding-left: 21px; }
 .pd-bossextras[data-divided="1"] { padding-top: 8px; border-top: 1px solid var(--line); }
 .pd-bossextramark { position: absolute; left: 0; top: 1px; color: var(--dim); }
 .pd-bossextras[data-divided="1"] .pd-bossextramark { top: 9px; }

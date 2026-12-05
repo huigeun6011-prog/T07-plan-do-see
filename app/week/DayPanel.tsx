@@ -1,22 +1,24 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import type { DayPlanDetail, DayPlanPick } from "../../db/day-plan";
-import { arrange, arrangeWithMustDos, recommend, recommendWithMustDos, type Plan, type Segment } from "../../lib/day-planner";
+import { arrange, arrangeWithMustDos, recommend, recommendWithMustDos, segmentParts, type Plan, type Segment } from "../../lib/day-planner";
 import type { DopingItem } from "../../lib/doping-items";
 import { activePins, candidateCharacters, narrowByCharacter, runsForRecommendation, setPin as pinTo, tapListPin, type Pins } from "../../lib/ui/day-narrow";
 import { bossImageUrl } from "../../lib/boss-icons";
 import { CharacterFace } from "../components/CharacterFace";
 import { PLAN_TEXT } from "../../lib/ui/plan-text";
-import { keepRecommendation, planAvailability, segmentTotalMinutes, buildDayRuns, chipText, remainingMustDos, pickDone, plannedMesoPerUnit, recommendRuns, confirmPayload, cyclePick, picksFromPlan, planOrder, runsFromPicks, segmentsFromPicks, segmentView, historyDefaultId, storedPickState, tapMeaning, type Picks, type RunGroup } from "../../lib/ui/day";
+import { keepRecommendation, planAvailability, segmentTotalMinutes, buildDayRuns, chipText, remainingMustDos, pickDone, plannedMesoPerUnit, recommendRuns, confirmPayload, cyclePick, picksFromPlan, planOrder, runsFromPicks, segmentsFromPicks, historyDefaultId, storedPickState, tapMeaning, type Picks, type RunGroup, groupUnits, moveDaySegments, reorderedDayPicks, unitsDoneToday } from "../../lib/ui/day";
 import { koMessage } from "../../lib/ui/messages";
 import { formatMesoOk } from "../../lib/ui/meso";
+import { formatBossDuration, parseBossDuration, type BossTarget } from "../../lib/ui/auto-boss-measurement";
 import { remainingUnits } from "../../lib/week-logic";
 import { Spinner } from "../components/Spinner";
 import { stopwatchView, type Stopwatch } from "../../lib/ui/exec";
 import { BossCell } from "../components/BossCell";
-import { confirmDayPlanAction, loadDayPlanHistoryAction, reviseDayPlanAction } from "./day-actions";
+import { confirmDayPlanAction, loadDayPlanHistoryAction, reorderDayPlanAction, reviseDayPlanAction } from "./day-actions";
 import type { WeekData, WeekTodo } from "./types";
 import { WeekTile, type PickMode, type WeekTileContext } from "./WeekView";
+import { SortableRow, SortableTile } from "./SortableRow";
 
 export type DayLoad = { items: DopingItem[] | null; itemsProblem: string | null; stored: DayPlanDetail | null; today: string };
 
@@ -25,6 +27,7 @@ const MINUTES_MAX = 1440;
 const MINUTES_DEFAULT = 60;
 const PIN_CONFLICT = "고정 순서가 맞지 않습니다";
 const QUICK_MINUTES = [30, 60, 90, 120];
+const NO_DOPING_ITEMS: DopingItem[] = [];
 
 type Timers = {
   get: (id: string) => Stopwatch | undefined;
@@ -37,19 +40,21 @@ export type AutoBossPanel = {
   toggle: () => void;
   message?: string;
   pending: readonly {
-    id: string; seconds: number; title?: string;
-    options: readonly { todoId: string; title: string; character: string; imageUrl?: string | null }[];
+    id: string; seconds: number; title?: string; estimated?: boolean;
+    options: readonly BossTarget[];
   }[];
-  assign: (measurementId: string, todoId: string) => void;
+  assign: (measurementId: string, todoId: string, duration: string) => void;
+  interact: (measurementId: string) => void;
   dismiss: (measurementId: string) => void;
   outside: readonly { todoId: string; characterId: string }[];
 };
 
-function PlanCards({ segments, items, names, colors, renderTile, outside, renderOutside }: {
-  segments: Segment[]; items: readonly DopingItem[]; names: ReadonlyMap<string, string>; colors: ReadonlyMap<string, string>;
+function PlanCards({ segments, names, colors, renderTile, outside, renderOutside, onMove }: {
+  segments: Segment[]; names: ReadonlyMap<string, string>; colors: ReadonlyMap<string, string>;
   renderTile: (g: RunGroup, owner: string) => ReactNode;
   outside?: ReadonlyMap<string, string[]>;
   renderOutside?: (id: string, owner: string) => ReactNode;
+  onMove?: (active: string, over: string) => void;
 }) {
   const sections: { characterId: string; segment?: Segment }[] = segments.map((segment) => ({ characterId: segment.characterId, segment }));
   const lastSection = new Map(sections.map(({ characterId }, i) => [characterId, i]));
@@ -61,20 +66,31 @@ function PlanCards({ segments, items, names, colors, renderTile, outside, render
   return (
     <div className="pd-hl" role="region" aria-label="계획" tabIndex={0}>
       {sections.map(({ characterId, segment }, i) => {
-        const cols = segment ? segmentView(segment, items).cols : [];
+        const runs = segment ? segmentParts(segment).flatMap((part) => part.runs) : [];
+        const byId = new Map<string, RunGroup & { id: string }>();
+        for (const group of groupUnits(runs)) {
+          const id = group.run.todoId;
+          const previous = byId.get(id);
+          if (previous) previous.count += group.count;
+          else byId.set(id, { ...group, id });
+        }
+        const groups = [...byId.values()];
+        const tile = (group: RunGroup) => renderTile(group, name ?? "");
         const color = colors.get(characterId);
         const name = names.get(characterId);
         const additions = lastSection.get(characterId) === i ? outside?.get(characterId) : undefined;
-        const groups = [...new Map(cols.flatMap((c) => c.runs.map((g) => [g.run.todoId, g] as const))).values()];
         return (
           <section key={`${characterId}:${i}`} className="pd-hseg" style={color ? ({ "--cc": color } as CSSProperties) : undefined}>
-            <div className="pd-hseghead">
+            <header className="pd-charband pd-hseghead">
               <CharacterFace name={name ?? ""} />
-              {name && <span className="pd-segname" title={name}>{name}</span>}
+              {name && <b className="pd-segname" title={name}>{name}</b>}
               {segment && <span className="pd-segmin">{segmentTotalMinutes(segment)}{PLAN_TEXT.minutes}</span>}
-            </div>
-            {segment && <div className="pd-hruns">
-              {groups.map((g) => <div key={g.run.todoId} className="pd-hrun">{renderTile(g, name ?? "")}</div>)}
+            </header>
+            {!!groups.length && <div className="pd-hrow">
+              {onMove && groups.length > 1
+                ? <SortableRow id={`pd-day-${i}`} live={groups} className="pd-hruns" body={tile} onMove={onMove}
+                  tile={(g) => <SortableTile key={g.id} id={g.id} className="pd-hrun pd-daydrag">{tile(g)}</SortableTile>} />
+                : <div className="pd-hruns">{groups.map((g) => <div key={g.id} className="pd-hrun">{tile(g)}</div>)}</div>}
             </div>}
             {!!additions?.length && renderOutside && (
               <div className="pd-hruns pd-bossextras" data-divided={segment ? "1" : undefined} role="group" aria-label={name ? `${name}, 계획 밖 보스` : "계획 밖 보스"}>
@@ -93,7 +109,7 @@ function PlanCards({ segments, items, names, colors, renderTile, outside, render
 export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: boolean, onStored: (d: DayPlanDetail) => void) {
   const { runs, monthly } = useMemo(() => buildDayRuns(view), [view]);
   const names = useMemo(() => new Map([...view.weekly.groups, ...view.monthly.groups].map((g) => [g.character.id, g.character.name])), [view]);
-  const items = data?.items ?? [];
+  const items = data?.items ?? NO_DOPING_ITEMS;
   const stored = data?.stored ?? null;
   const todoById = useMemo(() => {
     const m = new Map<string, WeekTodo>();
@@ -107,6 +123,8 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
   const [only, setOnly] = useState<string | null>(null); // character icon filter
   const [revising, setRevising] = useState(false);
   const [rec, setRec] = useState<{ plan: Plan; picks: Picks; pins: Pins; minutes: number } | null>(null);
+  const [draftOrder, setDraftOrder] = useState<{ basis: Plan; plan: Plan }>();
+  const [savedOrder, setSavedOrder] = useState<{ version: string; picks: DayPlanPick[] }>();
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false); // a second click before the screen re-renders must not send a second request
@@ -120,7 +138,7 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
 
   // The recommendation is just a pre-selection: the first change falls back to arrange() and the source becomes `own`.
   // With pins the must-do planner runs; a budget that is too small leaves `need` and no plan.
-  const { plan, need, conflict } = useMemo<{ plan: Plan; need: number | null; conflict: boolean }>(() => {
+  const { plan: basis, need, conflict } = useMemo<{ plan: Plan; need: number | null; conflict: boolean }>(() => {
     const kept = keepRecommendation(rec, picks, active);
     if (kept) return { plan: kept, need: kept.minutes > minutes ? Math.ceil(kept.minutes) : null, conflict: false }; // minutes are only the budget
     const chosen = runsFromPicks(runs, picks);
@@ -133,9 +151,56 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
     // pinConflict: first/last pins cannot share one visit per character; no plan, saving stays blocked until a pin changes
     return { plan: arrange([], items), need: "requiredMinutes" in r ? r.requiredMinutes : 0, conflict: "pinConflict" in r };
   }, [rec, picks, active, pinned, runs, items, minutes, revising]);
+  const plan = draftOrder?.basis === basis ? draftOrder.plan : basis;
+  const pendingOrder = savedOrder && savedOrder.version === stored?.plan.id ? savedOrder.picks : null;
+  const displayedPicks = pendingOrder ?? stored?.picks;
   const order = useMemo(() => new Map(planOrder(plan).map((id, i) => [id, i + 1] as const)), [plan]);
   const { show: showPlan, canConfirm: hasPicks } = planAvailability(picks, plan, need);
   const source = keepRecommendation(rec, picks, active) ? "recommended" : "own";
+
+  const move = (activeId: string, overId: string) => {
+    if (inFlight.current || confirming || hasDraft) return;
+    if (stored && !revising && displayedPicks) {
+      const original = segmentsFromPicks(displayedPicks, () => 0);
+      const pins = Object.fromEntries(displayedPicks.flatMap((pick) => pick.must_do ? [[pick.todo_id, pick.must_do]] : []));
+      const moved = moveDaySegments(original, activeId, overId, pins);
+      if (moved === original) return;
+      const currentPicks = stored.picks.map((pick) => {
+        const todo = todoById.get(pick.todo_id);
+        return todo ? { ...pick, units_today: unitsDoneToday(todo) } : pick;
+      });
+      const ordered = reorderedDayPicks(currentPicks, planOrder({ ...plan, segments: moved }));
+      if (ordered) setSavedOrder(ordered.every((pick, i) => pick.todo_id === stored.picks[i].todo_id)
+        ? undefined : { version: stored.plan.id, picks: ordered });
+    } else {
+      const segments = moveDaySegments(plan.segments, activeId, overId, active);
+      if (segments !== plan.segments) setDraftOrder({ basis, plan: {
+        ...plan, segments, transitionMinutes: segments.reduce((sum, segment) => sum + segment.transitionMinutes, 0),
+      } });
+    }
+  };
+
+  async function saveOrder() {
+    if (inFlight.current || !stored || !data || !pendingOrder || hasDraft) return;
+    inFlight.current = true;
+    setConfirming(true);
+    setError(null);
+    try {
+      const result = await reorderDayPlanAction({
+        today: data.today, expectedVersionId: stored.plan.id, order: pendingOrder.map((pick) => pick.todo_id),
+      });
+      if (result.ok) {
+        onStored(result.stored);
+        setSavedOrder(undefined);
+        if (result.conflict) setError("계획이 이미 바뀌었습니다");
+      } else setError(koMessage(result.field, result.message));
+    } catch {
+      setError("서버에 연결하지 못했습니다");
+    } finally {
+      inFlight.current = false;
+      setConfirming(false);
+    }
+  }
 
   const setN = (n: number) => setMinutes(Math.min(MINUTES_MAX, Math.max(MINUTES_MIN, Math.round(n) || MINUTES_MIN)));
   const recommendNow = () => {
@@ -167,7 +232,7 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
     setPins(r.pins); setPicks(r.picks); setError(null);
   };
 
-  const reset = () => { setPicks({}); setPins({}); setOnly(null); setRec(null); setError(null); };
+  const reset = () => { setPicks({}); setPins({}); setOnly(null); setRec(null); setDraftOrder(undefined); setSavedOrder(undefined); setError(null); };
   // Replan from a confirmed plan: its unfinished must-dos keep their pins and stay picked.
   const startRevise = () => {
     if (!stored) return;
@@ -210,12 +275,12 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
   function pickMode(panelOpen: boolean): PickMode | undefined {
     if (tapMeaning(panelOpen, !!stored && !revising) === "pick") return { active: true, picks, order, pickable, toggle, tapList, pins: active, pinnable, setPin, only };
     if (stored) return {
-      active: false, ...storedPickState(stored.picks), pickable, toggle: () => {},
+      active: false, ...storedPickState(displayedPicks ?? stored.picks), pickable, toggle: () => {},
       completed: new Set(stored.picks.filter((p) => pickDone(p, todoById.get(p.todo_id))).map((p) => p.todo_id)),
     };
     return undefined;
   }
-  return { runs, monthly, todoById, names, items, stored, minutes, setN, rec, plan, need, conflict, showPlan, hasPicks, confirming, error, hasDraft, recommendNow, confirm, pickMode, characters, only, setOnly, pins: active, revising, startRevise, cancelRevise, clear, hasAnything };
+  return { runs, monthly, todoById, names, items, stored, displayedPicks, pendingOrder, move, saveOrder, resetOrder: () => setSavedOrder(undefined), minutes, setN, rec, plan, need, conflict, showPlan, hasPicks, confirming, error, hasDraft, recommendNow, confirm, pickMode, characters, only, setOnly, pins: active, revising, startRevise, cancelRevise, clear, hasAnything };
 }
 export type DayPlanner = ReturnType<typeof useDayPlanner>;
 
@@ -224,11 +289,11 @@ export function DayPanel({ planner: pl, data, loading, failed = false, onRetry =
   icons: Record<string, string>; planner: DayPlanner; data: DayLoad | null; loading: boolean; failed?: boolean; onRetry?: () => void; open: boolean; onToggle: () => void; colors: Map<string, string>;
   ctx: WeekTileContext; timers: Timers; autoBoss?: AutoBossPanel;
 }) {
-  const { stored, items, monthly, todoById, names, plan, rec, minutes } = pl;
+  const { stored, displayedPicks, monthly, todoById, names, plan, rec, minutes } = pl;
   const showStored = !!stored && !pl.revising;
-  const storedPicks = new Map(stored?.picks.map((p) => [p.todo_id, p]));
+  const storedPicks = new Map(displayedPicks?.map((p) => [p.todo_id, p]));
   const mesoOf = (id: string) => plannedMesoPerUnit(todoById.get(id), ctx.cut);
-  const segments = showStored ? segmentsFromPicks(stored!.picks, mesoOf) : plan.segments;
+  const segments = showStored ? segmentsFromPicks(displayedPicks ?? [], mesoOf) : plan.segments;
   const total = showStored ? segments.reduce((sum, segment) => sum + segment.meso, 0) : plan.meso;
   const iconMap = useMemo(() => new Map(Object.entries(icons)), [icons]);
   const [selected, setSelected] = useState<string | null>(null);
@@ -267,7 +332,7 @@ export function DayPanel({ planner: pl, data, loading, failed = false, onRetry =
   }
   const outsideContext = { ...ctx, pick: undefined };
   const cards = (
-    <PlanCards segments={segments} items={items} names={names} colors={colors} outside={outside} renderOutside={(id, owner) => {
+    <PlanCards segments={segments} names={names} colors={colors} outside={outside} onMove={pl.hasDraft || pl.confirming ? undefined : pl.move} renderOutside={(id, owner) => {
       const todo = todoById.get(id);
       if (!todo) return null;
       return (
@@ -318,13 +383,22 @@ export function DayPanel({ planner: pl, data, loading, failed = false, onRetry =
       <>
         {cards}
         <div className="pd-dayact">
-          <button type="button" className="pd-ab" aria-label="다시 계획" title="다시 계획" disabled={pl.hasDraft} onClick={pl.startRevise}>
+          <button type="button" className="pd-ab" aria-label="다시 계획" title="다시 계획" disabled={pl.hasDraft || pl.confirming} onClick={pl.startRevise}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5v4h4M4.4 8.7a6 6 0 1 1-.1 3.1" /></svg>
           </button>
           <button type="button" className="pd-ab" aria-label="계획 기록" title="계획 기록" aria-expanded={historyOpen} onClick={toggleHistory}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 10a6.5 6.5 0 102-4.6M3.5 3.5v3h3M10 6.5V10l2.5 1.5" /></svg>
           </button>
+          {pl.pendingOrder && <>
+            <button type="button" className="pd-ab" aria-label="순서 변경 취소" title="순서 변경 취소" disabled={pl.confirming} onClick={pl.resetOrder}>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9" /></svg>
+            </button>
+            <button type="button" className="pd-confirm pd-confirm-icon pd-primary" aria-label="순서 저장" title="순서 저장" disabled={pl.confirming || pl.hasDraft} onClick={pl.saveOrder}>
+              {pl.confirming ? <Spinner /> : <svg className="pd-i" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8" /></svg>}
+            </button>
+          </>}
         </div>
+        {pl.error && <p className="pd-err" role="alert">{pl.error}</p>}
         {historyOpen && (
           <div className="pd-snaps" aria-label="계획 기록">
             {historyError && <p className="pd-err" role="alert">불러오지 못했습니다</p>}
@@ -350,7 +424,7 @@ export function DayPanel({ planner: pl, data, loading, failed = false, onRetry =
                   </div>
                   <div id="pd-verpanel" role="tabpanel" className="pd-snap" aria-labelledby={`pd-ver-${shown.plan.id}`}>
                     <span className="pd-snaplabel">{`${shown.plan.budget_minutes}분`}</span>
-                    <PlanCards segments={segmentsFromPicks(shown.picks, mesoOf)} items={items} names={names} colors={colors}
+                    <PlanCards segments={segmentsFromPicks(shown.picks, mesoOf)} names={names} colors={colors}
                       renderTile={(g) => { const pk = shown.picks.find((x) => x.todo_id === g.run.todoId); return pk ? <SnapshotTile pick={pk} kind={g.run.kind ?? "mission"} imageUrl={g.run.kind !== "mission" ? bossImageUrl(iconMap, pk.title) : null} /> : null; }} />
                   </div>
                 </>
@@ -410,7 +484,7 @@ export function DayPanel({ planner: pl, data, loading, failed = false, onRetry =
               <svg className="pd-i" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" /><path d="M10 6.5v4.2M10 13.3v.1" /></svg>
             </span>
           )}
-          <button type="button" className="pd-confirm pd-primary" aria-label={pl.revising ? "저장" : undefined} title={pl.revising ? "저장" : undefined} disabled={pl.confirming || pl.hasDraft || !pl.hasPicks} aria-busy={pl.confirming || undefined} onClick={pl.confirm}>
+          <button type="button" className={`pd-confirm pd-primary${pl.revising ? " pd-confirm-icon" : ""}`} aria-label={pl.revising ? "저장" : undefined} title={pl.revising ? "저장" : undefined} disabled={pl.confirming || pl.hasDraft || !pl.hasPicks} aria-busy={pl.confirming || undefined} onClick={pl.confirm}>
             {pl.confirming ? <Spinner /> : pl.revising ? <svg className="pd-i" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8" /></svg> : "확정"}
           </button>
         </div>
@@ -488,38 +562,69 @@ function BossMeasurementList({ autoBoss }: { autoBoss: AutoBossPanel }) {
   return (
     <section id="pd-bosspending" className="pd-bosspending" aria-label="연결 대기">
       <ul>
-        {autoBoss.pending.map((result) => {
-          const time = `${Math.floor(result.seconds / 60)}:${String(result.seconds % 60).padStart(2, "0")}`;
-          const label = result.title ? `${result.title}, ${time}` : time;
-          const sameBoss = result.options.every((option) => option.title === result.options[0]?.title);
-          const image = sameBoss ? result.options.find((option) => option.imageUrl)?.imageUrl : undefined;
-          return (
-            <li key={result.id}>
-              <span className="pd-bossresult" aria-label={label} title={label}>
-                {image ? <img src={image} alt="" className="pd-bossresultimg" /> : <ClockIcon />}
-                <span>{time}</span>
-              </span>
-              <div className="pd-bosschoices" role="group" aria-label={`${label}, 연결할 보스`}>
-                {result.options.map((option) => {
-                  const name = `${option.character}, ${option.title}`;
-                  return (
-                    <button type="button" className="pd-bosschoice" key={option.todoId} title={name} aria-label={`${name}에 ${time} 연결`}
-                      onClick={() => autoBoss.assign(result.id, option.todoId)}>
-                      {!sameBoss && option.imageUrl && <img src={option.imageUrl} alt="" className="pd-bossresultimg" />}
-                      <CharacterFace name={option.character} />
-                      <span>{sameBoss ? option.character : `${option.character} · ${option.title}`}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              <button type="button" className="pd-ab pd-bossdismiss" aria-label={`${label} 연결 대기에서 지우기`} title="지우기" onClick={() => autoBoss.dismiss(result.id)}>
-                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8m0-8-8 8" /></svg>
-              </button>
-            </li>
-          );
-        })}
+        {autoBoss.pending.map((result) => <BossMeasurementRow key={result.id} result={result} assign={autoBoss.assign}
+          interact={autoBoss.interact} dismiss={autoBoss.dismiss} />)}
       </ul>
     </section>
+  );
+}
+
+function BossMeasurementRow({ result, assign, interact, dismiss }: {
+  result: AutoBossPanel["pending"][number]; assign: AutoBossPanel["assign"];
+  interact: AutoBossPanel["interact"]; dismiss: AutoBossPanel["dismiss"];
+}) {
+  const [editedTime, setEditedTime] = useState<string>();
+  const [characterId, setCharacterId] = useState("");
+  const [todoId, setTodoId] = useState("");
+  const duration = editedTime ?? formatBossDuration(result.seconds);
+  const validTime = parseBossDuration(duration) !== undefined;
+  const characters = new Map(result.options.map(({ characterId, character }) => [characterId, character]));
+  const bosses = result.options.filter((option) => option.characterId === characterId);
+  const selected = bosses.some((option) => option.todoId === todoId) ? todoId : "";
+  const label = result.title ?? "보스 미확인";
+  const sameBoss = result.title && result.options.every((option) => option.title === result.options[0]?.title);
+  const image = sameBoss && result.options.find((option) => option.imageUrl)?.imageUrl;
+  return (
+    <li>
+      <form className="pd-bossassign" aria-label={label} onFocus={() => interact(result.id)} onSubmit={(event) => {
+        event.preventDefault();
+        if (selected && validTime) assign(result.id, selected, duration);
+      }}>
+        <div className="pd-bossresult">
+          {image ? <img src={image} alt="" className="pd-bossresultimg" /> : <ClockIcon />}
+          <input className="pd-bossduration" aria-label="소요 시간 (분:초)" title="분:초" aria-invalid={!validTime}
+            value={duration} onChange={(event) => setEditedTime(event.target.value)} size={5} maxLength={5} />
+          <span>{result.estimated ? "추정" : label}</span>
+        </div>
+        {result.title && result.options.length > 0 ? <div className="pd-bosschoices">
+          {result.options.map((option) => {
+            const name = `${option.character}, ${option.title}`;
+            return (
+              <button type="button" className="pd-bosschoice" key={option.todoId} title={name} aria-label={`${name}에 ${duration} 연결`}
+                onClick={() => assign(result.id, option.todoId, duration)} disabled={!validTime}>
+                {!sameBoss && option.imageUrl && <img src={option.imageUrl} alt="" className="pd-bossresultimg" />}
+                <CharacterFace name={option.character} />
+                <span>{sameBoss ? option.character : `${option.character} · ${option.title}`}</span>
+              </button>
+            );
+          })}
+        </div> : <div className="pd-bosschoices">
+          <select aria-label="연결할 캐릭터" value={characters.has(characterId) ? characterId : ""}
+            onChange={(event) => { setCharacterId(event.target.value); setTodoId(""); }} disabled={characters.size === 0}>
+            <option value="">{characters.size ? "캐릭터" : "연결할 보스 없음"}</option>
+            {[...characters].map(([id, name]) => <option value={id} key={id}>{name}</option>)}
+          </select>
+          <select aria-label="연결할 보스" value={selected} onChange={(event) => setTodoId(event.target.value)} disabled={!bosses.length}>
+            <option value="">보스</option>
+            {bosses.map((boss) => <option value={boss.todoId} key={boss.todoId}>{boss.title}</option>)}
+          </select>
+          <button type="submit" className="pd-bosslink" disabled={!selected || !validTime}>연결</button>
+        </div>}
+      </form>
+      <button type="button" className="pd-ab pd-bossdismiss" aria-label={`${label} 연결 대기에서 지우기`} title="지우기" onClick={() => dismiss(result.id)}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8m0-8-8 8" /></svg>
+      </button>
+    </li>
   );
 }
 

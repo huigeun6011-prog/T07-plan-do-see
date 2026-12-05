@@ -1,7 +1,7 @@
-import { OWNER_A } from "./helpers/owners";
+import { OWNER_A, OWNER_B } from "./helpers/owners";
 import { describe, expect, it } from "vitest";
 import { createCharacter, hideCharacter } from "../db/characters";
-import { confirmDayPlan, getDayPlan, getDayPlanHistory, reviseDayPlan, setPickMissReason, type DayPlanPickInput } from "../db/day-plan";
+import { confirmDayPlan, getDayPlan, getDayPlanHistory, reorderDayPlan, reviseDayPlan, setPickMissReason, type DayPlanPickInput } from "../db/day-plan";
 import { createEntry } from "../db/entries";
 import { listPlansNeedingRetro } from "../db/improvement";
 import { editPlan, ensurePeriodPlan, generateTodos, listPlans } from "../db/plans";
@@ -118,6 +118,43 @@ describe("daily plans", () => {
     await expect(confirm([pick(boss.id)])).resolves.toEqual({
       plan: expect.objectContaining({ title: "12/3 일간", period_kind: "daily" }),
     });
+  });
+
+  it("stores a free pick without a block number from an older preview", async () => {
+    const { task } = await setup();
+    await confirm([{ ...pick(task.id), blockNo: 1 }]);
+    expect((await getDayPlan(sql, OWNER_A, day))?.picks[0]).toMatchObject({ block_no: null, block_level: null });
+  });
+
+  it("reorders an active owner's unfinished picks and keeps prior versions and baselines", async () => {
+    const character = await createCharacter(sql, OWNER_A, "Hero");
+    const base = { character_id: character.id, reward_meso: 0, party_size: 1, target_count: 2, doping: "쌀먹", period_kind: "weekly" } as const;
+    for (const title of ["Alpha", "Beta", "Done"]) await createEntry(sql, OWNER_A, { ...base, title, clear_minutes: 5 });
+    const { runs } = buildDayRuns(await loadWeek(sql, OWNER_A, now));
+    const byTitle = new Map(runs.map((run) => [run.title, run.todoId]));
+    const alpha = byTitle.get("Alpha")!, beta = byTitle.get("Beta")!, done = byTitle.get("Done")!;
+    await completeTodo(sql, OWNER_A, alpha, now, { units: 1 });
+    const remaining = buildDayRuns(await loadWeek(sql, OWNER_A, now)).runs;
+    const { plan } = await confirmDayPlan(sql, OWNER_A, confirmPayload(recommend(remaining, [], 30), 30, "recommended"), now);
+    await completeTodo(sql, OWNER_A, done, now, { units: 2 });
+    await setPickMissReason(sql, OWNER_A, plan.id, alpha, "Snapshot note");
+    await sql`UPDATE plan_pick SET block_no = CASE WHEN todo_id = ${alpha} THEN 1 ELSE 2 END
+      WHERE owner_id = ${OWNER_A} AND plan_id = ${plan.id}`;
+    const original = (await getDayPlan(sql, OWNER_A, day))!.picks;
+    const positions = original.map((p) => p.todo_id === alpha ? beta : p.todo_id === beta ? alpha : done);
+    const reorder = { today: day, expectedVersionId: plan.id, order: positions };
+    const movesDone = positions.map((id) => id === done ? alpha : id === alpha ? done : id);
+    await expect(reorderDayPlan(sql, OWNER_B, reorder, now)).resolves.toEqual({ conflict: true });
+    await expect(reorderDayPlan(sql, OWNER_A, { ...reorder, order: movesDone }, now))
+      .rejects.toMatchObject({ field: "picks" });
+    await expect(reorderDayPlan(sql, OWNER_A, reorder, now)).resolves.toMatchObject({ plan: { root_id: plan.id } });
+    await expect(reorderDayPlan(sql, OWNER_A, reorder, now)).resolves.toEqual({ conflict: true });
+    const [before, after] = await getDayPlanHistory(sql, OWNER_A, day);
+    expect(before.picks).toEqual(original);
+    expect(after.picks.map((p) => p.todo_id)).toEqual(positions);
+    expect(after.picks.every((p) => p.block_no === null)).toBe(true);
+    expect(after.picks.find((p) => p.todo_id === alpha)).toMatchObject({ units_before: 1, miss_reason: "Snapshot note" });
+    expect(after.picks.find((p) => p.todo_id === done)).toMatchObject({ units_before: 0, units_today: 2, planned_units: 2 });
   });
 
   it("returns the stored result on repeat confirmation even if the original todo is done", async () => {

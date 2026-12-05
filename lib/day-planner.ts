@@ -99,6 +99,17 @@ export function transitionMinutesFor(runs: readonly Pick<Run, "kind">[]): number
   return gaps * DAY_PLAN.TRANSITION_MINUTES;
 }
 
+export function segmentTransitionMinutes(parts: readonly SegmentPart[]): number {
+  let previousFreeBoss = false;
+  let minutes = 0;
+  for (const part of parts) {
+    if (!part.block && previousFreeBoss && part.runs[0]?.kind !== "mission") minutes += DAY_PLAN.TRANSITION_MINUTES;
+    minutes += transitionMinutesFor(part.runs);
+    previousFreeBoss = !part.block && part.runs.length > 0 && part.runs.at(-1)?.kind !== "mission";
+  }
+  return minutes;
+}
+
 // Saved legacy segments may have a separate doping sequence for the same character.
 export function sequencePlan(segments: Segment[]): { minutes: number; transitionMinutes: number } {
   let minutes = 0;
@@ -416,9 +427,28 @@ function packingParts({ blocks, freeRuns }: Packing): UnitRun[][] {
   ];
 }
 
+// A todo has one saved position. Keep its units together when filling time chunks.
+function fillFreeChunks(runs: UnitRun[]): UnitRun[][] {
+  if (sumMinutes(runs) <= BLOCK_MINUTES) return [runs];
+  const byTodoId = new Map<string, UnitRun[]>();
+  for (const run of runs) {
+    const grouped = byTodoId.get(run.todoId);
+    if (grouped) grouped.push(run);
+    else byTodoId.set(run.todoId, [run]);
+  }
+  const groups = [...byTodoId.values()].map((units) => ({ units, minutes: sumMinutes(units) }));
+  const chunks: typeof groups = [];
+  for (const group of groups.sort((a, b) => b.minutes - a.minutes)) {
+    const chunk = chunks.find((part) => part.minutes + group.minutes <= BLOCK_MINUTES);
+    if (chunk) { chunk.units.push(...group.units); chunk.minutes += group.minutes; }
+    else chunks.push(group);
+  }
+  return chunks.map((chunk) => chunk.units);
+}
+
 function finish(
   characters: CharacterRuns[], packings: Packing[][], items: readonly DopingItem[],
-  ranges?: ReadonlyMap<string, PinRange>, mustDos?: MustDos,
+  ranges?: ReadonlyMap<string, PinRange>, mustDos?: MustDos, packFreeRuns = false,
 ): Plan {
   const required = activeItems(items);
   const ordered = characters.flatMap(({ characterId }, index) => {
@@ -445,10 +475,11 @@ function finish(
     const freeRuns: UnitRun[] = [];
     for (const part of parts) {
       if (!part.some(isOpener)) {
+        const chunks = packFreeRuns ? fillFreeChunks(part) : [part];
         const previous = orderedParts.at(-1);
-        if (previous && !previous.block) previous.runs.push(...part);
-        else orderedParts.push({ runs: [...part] });
-        freeRuns.push(...part);
+        if (!packFreeRuns && previous && !previous.block) previous.runs.push(...part);
+        else for (const chunk of chunks) orderedParts.push({ runs: [...chunk] });
+        freeRuns.push(...chunks.flat());
         start += sumMinutes(part);
         continue;
       }
@@ -470,12 +501,11 @@ function finish(
       blocks.push(block);
       orderedParts.push({ runs, block });
     }
-    const segmentTransitions = orderedParts.reduce((sum, part) =>
-      sum + (part.block?.transitionMinutes ?? transitionMinutesFor(part.runs)), 0);
+    const segmentTransitions = segmentTransitionMinutes(orderedParts);
     transitionMinutes += segmentTransitions;
     return {
       characterId, startMinute, minutes: runMinutes, transitionMinutes: segmentTransitions, slackMinutes: segmentTransitions,
-      meso, blocks, freeRuns, ...(ranges && { parts: orderedParts }),
+      meso, blocks, freeRuns, parts: orderedParts,
     };
   });
 
@@ -641,7 +671,7 @@ export function recommend(runs: readonly Run[], items: readonly DopingItem[], mi
   const characters = groupRuns(runs);
   const budget = fitBudget(minutes);
   const { packings } = recommendPackings(characters, budget, new Set());
-  const plan = finish(characters, packings.map((packing) => [packing]), items);
+  const plan = finish(characters, packings.map((packing) => [packing]), items, undefined, undefined, true);
   // Use the empty recommendation message when a run fits the clock but cannot qualify for a block.
   plan.warnings = plan.warnings.filter((warning) => warning.kind !== "shortest-run" || warning.minutes > budget);
   return plan;
@@ -812,6 +842,6 @@ function planWithMustDos(
     ];
   });
   const plan = finish(characters, packings, items, rangesFor(packings.flat().flatMap(packingRuns), mustDos),
-    manual ? undefined : mustDos);
+    manual ? undefined : mustDos, !manual);
   return { ok: true, plan: { ...plan, mustDos: { ...mustDos } } };
 }
