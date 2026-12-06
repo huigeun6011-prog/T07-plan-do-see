@@ -52,7 +52,7 @@ export function WeekTile({ todo, monthly, owner, ctx, showPlannedUnits, inPlan }
   const unit = counter && todo.expected_minutes ? Math.round(todo.expected_minutes / target) : todo.expected_minutes; // the cell shows the time of ONE unit
   const clear = !inPlan && todo.kind === "boss" && done && ctx.base.todos[todo.id]?.is_done ? todo.last_clear : null;
   const clearTime = clear?.seconds != null ? formatBossDuration(clear.seconds).padStart(5, "0")
-    : clear?.minutes != null ? `실제 ${clear.minutes}분` : undefined;
+    : clear?.minutes != null ? `${clear.minutes}분` : undefined;
   const party = todo.party_size && todo.party_size > 1 ? todo.party_size : 0;
   const planDone = pk?.completed?.has(todo.id);
   const times = showPlannedUnits && !picking && counter ? planned : undefined;
