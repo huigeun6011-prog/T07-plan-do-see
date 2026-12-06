@@ -25,7 +25,7 @@ This repository (`T07-plan-do-see`) is the task 6 diary extended for task 7. Tas
 
 ## Work in flight
 
-- The December 5 diary activity was recorded as Day 1 in ALEPH on December 6. The measure is mean overtime per doping group in seconds. The only change after Day 2 is lowering the cap for groups of three or more bosses from 30 to 29 minutes. The portal is ready for Day 2. See [plan 0005](plans/0005-five-day-run.md).
+- The December 5 diary activity was recorded as Day 1 in ALEPH on December 6. The measure is mean overtime per doping group in seconds. The only change after Day 2 is lowering the cap for groups of three or more bosses from 30 to 29 minutes. The portal is ready for Day 2. Use the [English recording handoff](plans/0005-five-day-run.md#handoff-for-the-remaining-entries).
 - Recent planning and capture features are deployed in `61cadb9`. See the [capture and planning history](history/capture-and-planning-2026-12.md) for earlier releases, calibration results, the seconds backfill and verification details.
 
 ## Next step
@@ -87,4 +87,5 @@ This repository (`T07-plan-do-see`) is the task 6 diary extended for task 7. Tas
 - 2026-12-06: approved staging completion when a captured time is assigned, preferring the entire display in the browser picker, and using rounded run minutes for late stopwatch colors. Apply remains the write step.
 - 2026-12-06: approved Hard Will recognition and release with the capture follow-ups. The separately requested exact time was saved to the existing weekly clear.
 - 2026-12-06: confirmed the doping-group experiment. The Day 1 activity from December 5 was entered in ALEPH the next day using verified cases and the agreed overtime calculation.
+- 2026-12-06: requested English for subsequent five-day observation notes and ALEPH descriptions. Use the handoff and template in plan 0005.
 - Task 6 decisions: `docs/history/decision-log-2026-11.md` and the archived status.

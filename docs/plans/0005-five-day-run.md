@@ -28,3 +28,22 @@ The grading requirements are in [Task 7, card 5](../TASK-7.md). The live ALEPH T
 - After writing Day 2 and before starting the first Day 3 group, record the time and reason for the cap change and refer to the Day 1 and Day 2 entries. The remaining play dates depend on when the groups were actually run.
 - Compare days 1–2 with days 3–5 using the same group-level formula. Divide the total overtime in each period by its verified group count, and check screen results against the hand totals for T07-C132.
 - The diary stores plan versions, pick-level planned minutes and boss run times. Use the recording or a separate timed note for doping activation and the last clear. Keep exact play evidence in private storage. A dedicated group timing and five-day comparison view remain unbuilt.
+
+## Handoff for the remaining entries
+
+Write both the private observation notes and the ALEPH description in **English** from Day 2 onward. The Day 1 private record already uses English. The Day 1 ALEPH description was entered in Korean.
+
+1. After the observed Seoul date has ended, take the group composition and planned minutes from the diary plan version saved before each group started. Read the actual start and final clear from the video or timed notes. For video, reuse the Day 1 marker: the recurring 30-minute buff icon with a red jagged top and a pale blue center appears or resets to about 29 minutes. The first sample showing the clear timer marks the end.
+2. Append the evidence to `Documents/Plan-Do-See/five-day-observations-2026-12.md` in the user's home folder. Use the Day 1 columns for the plan confirmation time, planned duration, video start, final clear, actual duration and overtime. Note excluded groups and why they were excluded.
+3. In ALEPH, open Task 7 and expand `과정 기록 남기기`. Select the masked range containing the number of verified groups (Day 1 used `1-4` for three groups). Fill `개인정보를 제거한 로컬 원본 행 설명` with the English summary below. Keep the observed date and the ALEPH entry date explicit in Seoul time, and omit character and account identifiers. The form stores an identifier derived from the description, so retain the exact figures in the private note.
+4. Use the button for the requested day and verify the new entry and its server date in the process list. After entering Day 2, write the separate rule-change entry in English once the cap has changed and before the first Day 3 group starts. Include the change time in Seoul, the reason, and references to the Day 1 and Day 2 entries.
+
+```text
+Day [N]. Observed on [YYYY-MM-DD], entered on [YYYY-MM-DD] (Asia/Seoul).
+Planning rule: [cap by boss count]. Metric: mean overtime per verified doping
+group, in seconds. Overtime is max(0, actual seconds minus planned seconds).
+Verified groups: [count]. Planned / actual / overtime seconds: [one triple
+per group]. Total overtime: [sum] s. Mean: [sum] / [count] = [mean] s
+[use "unavailable" for the mean when no group could be verified].
+Excluded groups: [count and reasons].
+```
