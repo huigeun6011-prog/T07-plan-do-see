@@ -1,9 +1,7 @@
 import type { DayPlanPick } from "../../db/day-plan";
 import type { WeekTodo } from "../../db/week";
-import { minutesFromTimes } from "../run-minutes";
+import { minutesFromActiveSeconds, minutesFromTimes } from "../run-minutes";
 import type { Draft, TodoDraft } from "./draft";
-
-const MINUTE_MS = 60_000;
 
 export type Stopwatch = {
   status: "running" | "paused" | "finished";
@@ -34,7 +32,7 @@ export function stopwatchView(timer: Stopwatch | undefined, now: number, planned
   const elapsed = stopwatchElapsed(timer, now);
   const seconds = Math.floor(elapsed / 1000);
   const time = [Math.floor(seconds / 60), seconds % 60].map((n) => String(n).padStart(2, "0")).join(":");
-  const late = elapsed > plannedMinutes * MINUTE_MS;
+  const late = minutesFromActiveSeconds(seconds) > plannedMinutes;
   const status = timer?.status ?? "idle";
   const tone = status === "finished" && late ? "finished-late" : status === "running" && late ? "late" : status;
   return { time, tone };
