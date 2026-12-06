@@ -18,9 +18,10 @@ export function stopwatchElapsed(timer: Stopwatch | undefined, now: number): num
 }
 
 export function toggleStopwatch(timer: Stopwatch | undefined, now: number): Stopwatch {
-  if (!timer || timer.status === "finished") {
+  if (!timer) {
     return { status: "running", startedAt: now, changedAt: now, elapsedMs: 0 };
   }
+  if (timer.status === "finished") return timer;
   return {
     ...timer,
     status: timer.status === "running" ? "paused" : "running",
@@ -33,7 +34,9 @@ export function stopwatchView(timer: Stopwatch | undefined, now: number, planned
   const elapsed = stopwatchElapsed(timer, now);
   const seconds = Math.floor(elapsed / 1000);
   const time = [Math.floor(seconds / 60), seconds % 60].map((n) => String(n).padStart(2, "0")).join(":");
-  const tone = timer?.status === "running" && elapsed > plannedMinutes * MINUTE_MS ? "late" : timer?.status ?? "idle";
+  const late = elapsed > plannedMinutes * MINUTE_MS;
+  const status = timer?.status ?? "idle";
+  const tone = status === "finished" && late ? "finished-late" : status === "running" && late ? "late" : status;
   return { time, tone };
 }
 
@@ -43,11 +46,11 @@ export function finishStopwatch(timer: Stopwatch | undefined, now: number) {
   const stop = timer.status === "running" ? Math.max(now, timer.changedAt) : timer.changedAt;
   const endedAt = new Date(stop).toISOString();
   const elapsedMs = stopwatchElapsed(timer, now);
-  // Real timestamps span pauses. Write active minutes through the existing minute override.
-  const minutes = Math.min(10000, Math.max(1, Math.round(elapsedMs / MINUTE_MS)));
+  // Timestamps span pauses. The server rounds the active seconds for minute totals.
+  const seconds = Math.floor(elapsedMs / 1000);
   return {
     timer: timer.status === "finished" ? timer : { ...timer, status: "finished" as const, changedAt: stop, elapsedMs },
-    patch: { startedAt, endedAt, minutes },
+    patch: { startedAt, endedAt, seconds },
   };
 }
 

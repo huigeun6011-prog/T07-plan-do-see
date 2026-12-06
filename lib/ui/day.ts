@@ -51,6 +51,15 @@ export function remainingMustDos(picks: readonly DayPlanPick[], runs: readonly R
   ));
 }
 
+export function remainingRevisionPicks(saved: readonly DayPlanPick[], runs: readonly Run[]): Picks {
+  const available = new Map(runs.map((run) => [run.todoId, run.units]));
+  return Object.fromEntries(saved.flatMap((pick): [string, number][] => {
+    const remaining = available.get(pick.todo_id) ?? 0;
+    const left = Math.min(remaining, pick.planned_units - Math.max(0, pick.units_today - pick.units_before));
+    return left > 0 ? [[pick.todo_id, pick.must_do ? remaining : left]] : [];
+  }));
+}
+
 // ---- pick mode ------------------------------------------------------------------------------------
 
 export type Picks = Record<string, number>; // todo id -> planned units (>= 1)
@@ -320,6 +329,30 @@ function movedParts(parts: SegmentPart[], runs: UnitRun[]): SegmentPart[] {
     }
   }
   return result;
+}
+
+export function keepRevisionOrder(plan: Plan, saved: readonly DayPlanPick[]): Plan {
+  const positions = new Map(saved.map((pick) => [pick.todo_id, pick.position]));
+  const rank = (id: string) => mustDoRank(plan.mustDos?.[id]);
+  const position = (id: string) => positions.get(id) ?? Infinity;
+  const ordered = plan.segments.map((segment) => {
+    const parts = segmentParts(segment);
+    const runs = parts.flatMap((part) => part.runs);
+    const ids = [...new Set(runs.map((run) => run.todoId))];
+    const sorted = [...ids].sort((a, b) => rank(a) - rank(b) || position(a) - position(b));
+    const next = sorted.every((id, i) => id === ids[i]) ? parts : movedParts(parts, runsInOrder(runs, sorted));
+    const transitionMinutes = segmentTransitionMinutes(next);
+    return {
+      first: rank(sorted[0]), last: rank(sorted[sorted.length - 1]), position: Math.min(...ids.map(position)),
+      segment: {
+        ...segment, parts: next, transitionMinutes, slackMinutes: transitionMinutes,
+        blocks: next.flatMap(({ block }) => block ? [block] : []),
+        freeRuns: next.flatMap(({ block, runs }) => block ? [] : runs),
+      },
+    };
+  }).sort((a, b) => a.first - b.first || a.last - b.last || a.position - b.position);
+  const segments = ordered.map(({ segment }) => segment);
+  return { ...plan, segments, ...sequencePlan(segments) };
 }
 
 export function moveDaySegments(segments: Segment[], active: string, over: string, mustDos?: MustDos): Segment[] {

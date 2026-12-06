@@ -35,9 +35,10 @@ type WeekRunInfo = {
   other_days_units: number;
   last_run_date: string | null;
   last_run_minutes: number | null;
+  last_clear: { minutes: number | null; seconds: number | null } | null;
 };
 
-type WeekRunRow = { todo_id: string; run_date: string; units: number; done: boolean; actual_minutes: number | null };
+type WeekRunRow = { todo_id: string; run_date: string; units: number; done: boolean; actual_minutes: number | null; actual_seconds: number | null };
 export type WeekTodo = WeekTodoFields & WeekRunInfo & {
   kind: WeekTodoKind;
   due_at: string;
@@ -57,7 +58,7 @@ export type WeekPeriod = { plan: Plan; groups: WeekGroup[] };
 export type WeekData = { today: string; weekly: WeekPeriod; monthly: WeekPeriod; totals: WeekTotals; summary: WeekSummary };
 
 function emptyRunInfo(): WeekRunInfo {
-  return { today_units: 0, today_done: false, other_days_units: 0, last_run_date: null, last_run_minutes: null };
+  return { today_units: 0, today_done: false, other_days_units: 0, last_run_date: null, last_run_minutes: null, last_clear: null };
 }
 
 function runInfo(rows: WeekRunRow[], today: string): Map<string, WeekRunInfo> {
@@ -68,6 +69,7 @@ function runInfo(rows: WeekRunRow[], today: string): Map<string, WeekRunInfo> {
       info = { ...emptyRunInfo(), last_run_date: row.run_date, last_run_minutes: row.actual_minutes };
       byTodo.set(row.todo_id, info);
     }
+    if (row.done && !info.last_clear) info.last_clear = { minutes: row.actual_minutes, seconds: row.actual_seconds };
     if (row.run_date === today) {
       info.today_units = row.units;
       info.today_done = row.done;
@@ -105,7 +107,7 @@ export async function loadWeek(sql: SqlClient, owner: OwnerId, now: Date): Promi
         COALESCE(current_entry.sort_order, original_entry.sort_order, 0) ASC, t.id ASC
     `,
     tx`
-      SELECT r.todo_id, r.run_date::text, r.units, r.done, r.actual_minutes
+      SELECT r.todo_id, r.run_date::text, r.units, r.done, r.actual_minutes, r.actual_seconds
       FROM run_record r JOIN todo t ON t.id = r.todo_id
       WHERE t.owner_id = ${owner} AND t.plan_id = ANY(${plans}::bigint[]) AND t.use_yn = 'Y' AND r.use_yn = 'Y' AND r.owner_id = ${owner}
         AND EXISTS (

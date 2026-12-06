@@ -1,9 +1,10 @@
-import { OWNER_A } from "./helpers/owners";
+import { OWNER_A, OWNER_B } from "./helpers/owners";
 import { describe, expect, it, vi } from "vitest";
 import { applyChanges } from "../db/changes";
 import { createCharacter, listCharacters } from "../db/characters";
 import { confirmDayPlan, getDayPlan } from "../db/day-plan";
 import { getActiveEntry, listEntries } from "../db/entries";
+import { buildExport } from "../db/export";
 import { ensurePeriodPlan } from "../db/plans";
 import { listRuns } from "../db/runs";
 import { createTodo, getTodo, listTodos } from "../db/todos";
@@ -223,6 +224,31 @@ describe("edit mode changes", () => {
   const endedAt = "2026-11-27T14:59:30.000Z";
   const times = (todoId: string): Extract<Change, { op: "run.times" }> =>
     ({ op: "run.times", todoId, runDate: today, startedAt, endedAt });
+
+  it("saves active seconds with rounded minutes, preserves retries, and clears precision on edits or undo", async () => {
+    const todo = await createWeeklyTodo();
+    const measured = { ...times(todo.id), seconds: 150 };
+    const checked: Change = { op: "todo.done", todoId: todo.id, runDate: today, done: true };
+    const override: Change = { op: "todo.minutes", todoId: todo.id, runDate: today, minutes: 4 };
+    const read = () => listRuns(sql, OWNER_A, todo.id);
+    await expect(applyChanges(sql, OWNER_A, [checked, measured], now)).resolves.toEqual({
+      results: [{ index: 0, ok: true }, { index: 1, ok: true }],
+    });
+    await expect(read()).resolves.toMatchObject([{ actual_seconds: 150, actual_minutes: 3 }]);
+    expect((await buildExport(sql, OWNER_A, now)).tables.run_record).toMatchObject([{ actual_seconds: 150, actual_minutes: 3 }]);
+    const invalidate = vi.fn();
+    await applyChanges(sql, OWNER_A, [measured, times(todo.id)], now, invalidate);
+    expect(invalidate).not.toHaveBeenCalled();
+    expect((await applyChanges(sql, OWNER_B, [measured], now)).results[0].ok).toBe(false);
+    expect((await applyChanges(sql, OWNER_A, [{ ...measured, seconds: 600 }], now)).results[0].ok).toBe(false);
+    await expect(read()).resolves.toMatchObject([{ actual_seconds: 150, actual_minutes: 3 }]);
+    await applyChanges(sql, OWNER_A, [override], now);
+    await expect(read()).resolves.toMatchObject([{ actual_seconds: null, actual_minutes: 4 }]);
+    await applyChanges(sql, OWNER_A, [measured, { ...times(todo.id), startedAt: null, endedAt: null }], now);
+    await expect(read()).resolves.toMatchObject([{ actual_seconds: null, started_at: null, ended_at: null }]);
+    await applyChanges(sql, OWNER_A, [measured, { ...checked, done: false }], now);
+    await expect(read()).resolves.toMatchObject([{ actual_seconds: null, done: false }]);
+  }, 30_000);
 
   it("stores times, rounds derived minutes, and replays or clears times without duplicate writes", async () => {
     const todo = await createWeeklyTodo();

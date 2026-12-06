@@ -109,10 +109,10 @@ export function readTimer(pixels: Pixels, calibration: Calibration): number | nu
   return seconds <= COMBAT_SECONDS ? seconds : null;
 }
 
-export function matchesLabel(pixels: Pixels, region: Region, name: Shape, baseOffset = 0) {
+export function matchesLabel(pixels: Pixels, region: Region, name: Shape, baseOffset = 0, threshold = 0.87) {
   for (let dy = -2; dy <= 2; dy++) {
     for (let dx = -2; dx <= 2; dx++) {
-      if (matchShape(pixels, region, name, dx, baseOffset + dy) >= 0.87) return true;
+      if (matchShape(pixels, region, name, dx, baseOffset + dy) >= threshold) return true;
     }
   }
   return false;

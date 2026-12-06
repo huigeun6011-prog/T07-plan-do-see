@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BOSS_CAPTURE_REGIONS, BossScreenTracker, readBossScreen } from "../../lib/ui/auto-boss-screen";
+import { BOSS_CAPTURE_REGIONS, BossScreenTracker, readBossScreen, type ScreenRecognition } from "../../lib/ui/auto-boss-screen";
 import type { BossMeasurement } from "../../lib/ui/auto-boss-measurement";
 
 const SAMPLE_MS = 1000;
@@ -31,6 +31,7 @@ export function useAutoBossCapture(
 ) {
   const [status, setStatus] = useState<CaptureStatus>("off");
   const [message, setMessage] = useState<string>();
+  const [recognition, setRecognition] = useState<ScreenRecognition>();
   const active = useRef<Capture | null>(null);
   const receive = useRef({ onMeasurement, onDiscard });
   receive.current = { onMeasurement, onDiscard };
@@ -39,6 +40,7 @@ export function useAutoBossCapture(
     if (!enabled) {
       setStatus("off");
       setMessage(undefined);
+      setRecognition(undefined);
     }
     return () => {
       const capture = active.current;
@@ -53,6 +55,7 @@ export function useAutoBossCapture(
     capture?.cleanup?.();
     setStatus(status);
     setMessage(reason);
+    setRecognition(undefined);
   };
 
   async function toggle() {
@@ -110,10 +113,12 @@ export function useAutoBossCapture(
         if (track.muted || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth) {
           tracker.observe({ time: now, remaining: null });
           setStatus("obscured");
+          setRecognition(undefined);
           return;
         }
         if (Math.abs(video.videoWidth / video.videoHeight - 16 / 9) > 0.015) {
           setStatus("obscured");
+          setRecognition(undefined);
           setMessage("메이플이 있는 16:9 화면을 공유해 주세요");
           return;
         }
@@ -122,6 +127,7 @@ export function useAutoBossCapture(
           const result = tracker.observe(readBossScreen(now, timer(), map(), practice));
           setStatus(result.obscured ? "obscured" : "watching");
           setMessage(undefined);
+          setRecognition(result.recognition);
           if (result.discard) receive.current.onDiscard(result.discard);
           if (result.measurement) receive.current.onMeasurement(result.measurement);
         } catch {
@@ -138,5 +144,5 @@ export function useAutoBossCapture(
     }
   }
 
-  return { status, message, toggle: () => { void toggle(); } };
+  return { status, message, recognition, toggle: () => { void toggle(); } };
 }

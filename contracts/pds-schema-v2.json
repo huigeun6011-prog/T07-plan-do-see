@@ -194,6 +194,7 @@
         "started_at": { "type": "timestamp with time zone", "nullable": true, "default": null },
         "ended_at": { "type": "timestamp with time zone", "nullable": true, "default": null },
         "actual_minutes": { "type": "integer", "nullable": true, "default": null },
+        "actual_seconds": { "type": "integer", "nullable": true, "default": null },
         "miss_reason": { "type": "text", "nullable": true, "default": null },
         "miss_reason_auto": { "type": "boolean", "nullable": false, "default": "false" },
         "done": { "type": "boolean", "nullable": false, "default": "true" },

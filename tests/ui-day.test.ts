@@ -295,7 +295,7 @@ it("the real doping table parses and the planner runs with it", () => {
   expect(segmentView(plan.segments[0], real).start.length).toBeGreaterThan(0);
 });
 
-import { badgeFor, chipText, pickDone, picksDoneCount, storedPickState, tapMeaning, unitsDoneToday } from "../lib/ui/day";
+import { badgeFor, chipText, keepRevisionOrder, pickDone, picksDoneCount, remainingRevisionPicks, storedPickState, tapMeaning, unitsDoneToday } from "../lib/ui/day";
 
 describe("the day panel on the home", () => {
   it("a tap picks only while the panel is open and no plan is stored", () => {
@@ -315,6 +315,21 @@ describe("the day panel on the home", () => {
     expect(unitsDoneToday(todo({ target_count: 1, today_done: true }))).toBe(1);
     expect(unitsDoneToday(todo({ target_count: 1, today_done: false }))).toBe(0);
     expect(unitsDoneToday(todo({ target_count: 6, today_units: 3 }))).toBe(3);
+  });
+
+  it("starts a revision with the unfinished selection and keeps saved order when adding a boss", () => {
+    const saved = [
+      pk("b"), pk("a", { position: 2, planned_units: 3, units_before: 1, units_today: 2 }),
+      pk("done", { position: 3, units_today: 1 }),
+    ];
+    const { runs } = buildDayRuns(week([
+      todo({ id: "a", target_count: 6, done_n: 2 }), todo({ id: "b" }), todo({ id: "new" }),
+      todo({ id: "done", target_count: 2, done_n: 1 }),
+    ]));
+    const picks = remainingRevisionPicks(saved, runs);
+    expect(picks).toEqual({ b: 1, a: 2 });
+    const plan = arrange(runsFromPicks(runs, { ...picks, new: 1 }), []);
+    expect(planOrder(keepRevisionOrder(plan, saved))).toEqual(["b", "a", "new"]);
   });
 
   it("a pick is done when today's units minus the units before reach the planned units", () => {

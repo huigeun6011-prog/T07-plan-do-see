@@ -5,6 +5,7 @@ import { PIN_LABEL, pinAria } from "../../lib/ui/day-narrow";
 import { isPlainClick } from "../../lib/ui/mode";
 import { dopingTag } from "../../lib/doping";
 import { badgeFor } from "../../lib/ui/day";
+import { formatBossDuration } from "../../lib/ui/auto-boss-measurement";
 import { setTodoProgress, type Baseline, type Draft, type TodoDraft } from "../../lib/ui/draft";
 import { cycleCount, unitsToSend } from "../../lib/ui/pizza";
 import { formatMinutes, hasAnyTodos, orderBySaved } from "../../lib/ui/week-ui";
@@ -27,6 +28,7 @@ export type PickMode = {
   pins?: Record<string, "first" | "any" | "last">; // must-do pins; the pin button shows on pinnable cells while picking
   pinnable?: ReadonlySet<string>;
   setPin?: (todo: WeekTodo, place: "first" | "any" | "last") => void;
+  unpin?: (todo: WeekTodo) => void;
   only?: string | null; // narrowed to one character: other cards and its finished cells are hidden
 };
 export type Edits = { base: Baseline; setDraft: (f: (d: Draft) => Draft) => void; failed: Record<string, string>; finishTiming?: (id: string) => TodoDraft | undefined };
@@ -48,6 +50,9 @@ export function WeekTile({ todo, monthly, owner, ctx, showPlannedUnits, inPlan }
   const locked = picking ? !pk!.pickable.has(todo.id) : !counter && isLockedDone(todo);
   const state = counter ? `${count}/${target}` : done ? "완료" : "";
   const unit = counter && todo.expected_minutes ? Math.round(todo.expected_minutes / target) : todo.expected_minutes; // the cell shows the time of ONE unit
+  const clear = !inPlan && todo.kind === "boss" && done && ctx.base.todos[todo.id]?.is_done ? todo.last_clear : null;
+  const clearTime = clear?.seconds != null ? formatBossDuration(clear.seconds).padStart(5, "0")
+    : clear?.minutes != null ? `실제 ${clear.minutes}분` : undefined;
   const party = todo.party_size && todo.party_size > 1 ? todo.party_size : 0;
   const planDone = pk?.completed?.has(todo.id);
   const times = showPlannedUnits && !picking && counter ? planned : undefined;
@@ -65,18 +70,20 @@ export function WeekTile({ todo, monthly, owner, ctx, showPlannedUnits, inPlan }
     <div className="pd-wtile">
       <BossCell
         title={todo.title} label={err ? `${label}. ${err}` : label} kind={todo.kind === "boss" ? "boss" : todo.kind === "mission" ? "mission" : "other"} monthly={monthly}
-        minutes={unit} done={done} count={counter ? `${count}/${target}${picking && planned ? ` +${planned}` : ""}` : undefined} times={times}
+        minutes={unit} clearTime={clearTime} done={done} count={counter ? `${count}/${target}${picking && planned ? ` +${planned}` : ""}` : undefined} times={times}
         reward={todo.kind === "boss" ? { meso: todo.meso, ...todo.cubes } : null} imageUrl={todo.bossImageUrl} cut={!!todo.entry_id && ctx.cut.has(todo.entry_id)}
         pizza={counter ? { target, floor, units: todo.today_units } : undefined} memo={todo.memo} party={party} doping={todo.doping} locked={locked} earlier={counter && done && todo.today_units === 0}
-        pressed={picking ? (pk!.setPin && pk!.pinnable?.has(todo.id) ? !!pk!.pins?.[todo.id] : undefined) : counter ? undefined : done} mark={err ? "del" : undefined} picked={picking && planned > 0} pickNo={pk ? badgeFor(todo.id, pk) : undefined} planDone={planDone} onClick={click}
+        pressed={picking ? (pk!.unpin ? planned > 0 : pk!.setPin && pk!.pinnable?.has(todo.id) ? !!pk!.pins?.[todo.id] : undefined) : counter ? undefined : done} mark={err ? "del" : undefined} picked={picking && planned > 0} pickNo={pk ? badgeFor(todo.id, pk) : undefined} planDone={planDone} onClick={click}
       />
-      {picking && pk!.setPin && pk!.pinnable?.has(todo.id) && <PinControl todo={todo} place={pk!.pins?.[todo.id]} setPin={pk!.setPin} />}
+      {picking && pk!.setPin && pk!.pinnable?.has(todo.id) && <PinControl todo={todo} place={pk!.pins?.[todo.id]} setPin={pk!.setPin} unpin={pk!.unpin} />}
     </div>
   );
 }
 
 // The pin button: unpinned -> required; pinned -> a small menu with first / last (press the active one again to go back to plain required).
-function PinControl({ todo, place, setPin }: { todo: WeekTodo; place?: "first" | "any" | "last"; setPin: (todo: WeekTodo, place: "first" | "any" | "last") => void }) {
+function PinControl({ todo, place, setPin, unpin }: {
+  todo: WeekTodo; place?: "first" | "any" | "last"; setPin: (todo: WeekTodo, place: "first" | "any" | "last") => void; unpin?: (todo: WeekTodo) => void;
+}) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -101,6 +108,7 @@ function PinControl({ todo, place, setPin }: { todo: WeekTodo; place?: "first" |
               <PinIcon place={p} />{p === "first" ? "먼저" : "마지막"}
             </button>
           ))}
+          {unpin && <button type="button" onClick={() => { unpin(todo); setOpen(false); }}>고정 해제</button>}
         </span>
       )}
     </span>

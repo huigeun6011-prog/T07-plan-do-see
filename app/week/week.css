@@ -36,6 +36,7 @@
 .pd-tm { display: inline-flex; align-items: center; justify-content: center; gap: 3px; height: 16px; font-size: .72rem; color: var(--dim); white-space: nowrap; }
 .pd-tm svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .pd-cell[data-done="true"] .pd-tm { opacity: var(--done-dim); }
+.pd .pd-cleartime { position: absolute; z-index: 1; inset: 0 0 auto; height: 20px; padding: 0 0 4px; border: 0; border-radius: 4px; background: none; }
 .pd-char .pd-portrait > .pd-icon { outline: 3px solid var(--cc, var(--line)); outline-offset: 2px; } /* portrait outline in the character color, as in the retro overlay */
 .pd-char .pd-job { max-width: 88px; min-height: 28px; display: inline-flex; align-items: center; padding: 0 10px; border: 0; background: var(--cc, var(--tile)); color: #17181a; font-weight: 800; font-size: .95rem; }
 
@@ -244,6 +245,7 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-ab { width: 40px; height: 40px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--tile); display: grid; place-items: center; }
 .pd-ab svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .pd-ab:active { filter: brightness(.92); }
+.pd-ab.pd-revisebtn { width: auto; padding-inline: 10px; white-space: nowrap; }
 .pd .pd-ab.pd-primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 
 /* ===== apply failures ===== */
@@ -380,16 +382,17 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-hrun:last-child .pd-memotip { left: auto; right: 0; }
 
 .pd-timer { --timer-tone: var(--dim); display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 0 3px 0 0; border-radius: var(--r-sm); color: var(--timer-tone); background: color-mix(in srgb, var(--timer-tone) 13%, var(--card)); }
-.pd-timer[data-tone="running"] { --timer-tone: #186c42; }
-.pd-timer[data-tone="late"] { --timer-tone: #a82a3d; }
+.pd-timer:is([data-tone="running"], [data-tone="finished"]) { --timer-tone: #186c42; }
+.pd-timer:is([data-tone="late"], [data-tone="finished-late"]) { --timer-tone: #a82a3d; }
 .pd-timer[data-tone="paused"] { --timer-tone: #8a5406; }
-.pd[data-theme="dark"] .pd-timer[data-tone="running"] { --timer-tone: #8bd5a5; }
-.pd[data-theme="dark"] .pd-timer[data-tone="late"] { --timer-tone: #ffa2ac; }
+.pd[data-theme="dark"] .pd-timer:is([data-tone="running"], [data-tone="finished"]) { --timer-tone: #8bd5a5; }
+.pd[data-theme="dark"] .pd-timer:is([data-tone="late"], [data-tone="finished-late"]) { --timer-tone: #ffa2ac; }
 .pd[data-theme="dark"] .pd-timer[data-tone="paused"] { --timer-tone: #ffcb7d; }
 .pd-timervalue { min-width: 3.1em; font-size: .8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pd .pd-timer button { display: grid; place-items: center; width: 28px; height: 30px; border: 0; border-radius: 6px; background: none; }
 .pd .pd-timer .pd-timerbtn { width: auto; padding: 0 6px; color: inherit; font: inherit; }
 .pd .pd-timer .pd-timerbtn[aria-pressed="true"] { background: color-mix(in srgb, var(--timer-tone) 22%, transparent); box-shadow: inset 0 1px 2px color-mix(in srgb, var(--timer-tone) 35%, transparent); }
+.pd .pd-timer span.pd-timerbtn { display: grid; place-items: center; font-size: .74rem; }
 .pd-timer button:hover:not(:disabled) { background: color-mix(in srgb, currentColor 12%, transparent); }
 .pd-timer button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -400,7 +403,6 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-dayx { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .3s var(--bar-ease); }
 .pd-dayx[data-open="1"] { grid-template-rows: 1fr; }
 .pd-dayxin { min-height: 0; overflow: hidden; }
-@media (prefers-reduced-motion: reduce) { .pd-dayx { transition: none; } }
 
 /* ===== day panel on the home ===== */
 .pd .pd-daybar { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-height: 44px; padding: 0 14px; border-radius: 0; border: 0; background: none; }
@@ -409,10 +411,10 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-daybar[aria-expanded="true"] .pd-chev { transform: rotate(180deg); }
 .pd-daychip { font-size: .95rem; }
 .pd-cell[data-done="true"] .pd-pickno { opacity: .45; }
-@media (prefers-reduced-motion: reduce) { .pd-daybar .pd-chev { transition: none; } }
 
 .pd-dayhead { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .pd-bosscapture { display: flex; align-items: center; gap: 4px; padding: 0 8px 0 0; }
+.pd-bossscreen { color: var(--dim); font-size: .72rem; line-height: 1.2; }
 .pd .pd-capturebtn, .pd .pd-bosspendingbtn { min-width: 40px; height: 36px; background: var(--card); }
 .pd .pd-capturebtn[data-capture="watching"] { background: color-mix(in srgb, var(--done) 28%, var(--card)); border-color: color-mix(in srgb, var(--done) 55%, var(--line)); }
 .pd .pd-capturebtn[data-capture="connecting"], .pd .pd-capturebtn[data-capture="obscured"] { background: color-mix(in srgb, var(--doneM) 26%, var(--card)); }
