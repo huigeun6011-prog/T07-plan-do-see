@@ -1,9 +1,8 @@
 import type { WeekData, WeekTodo } from "../../db/week";
 import type { ConfirmDayPlanInput, DayPlanPick, DayPlanSource, ReviseDayPlanInput } from "../../db/day-plan";
-import { mustDoRank, segmentParts, segmentTransitionMinutes, sequencePlan, simulate, transitionMinutesFor, type MustDoPosition, type MustDos, type Plan, type Run, type Segment, type SegmentPart } from "../day-planner";
+import { blockFillMetrics, mustDoRank, segmentParts, segmentTransitionMinutes, sequencePlan, simulate, transitionMinutesFor, type MustDoPosition, type MustDos, type Plan, type Run, type Segment, type SegmentPart } from "../day-planner";
 import { DOPING_LEVELS, dopingLevel } from "../doping";
 import type { DopingItem } from "../doping-items";
-import { DAY_PLAN } from "../limits";
 import { samePins, type Pins } from "./day-narrow";
 import { classifyWeekTodo, remainingUnits } from "../week-logic";
 import { moveInList } from "./draft";
@@ -154,7 +153,7 @@ export function toReviseInput(raw: unknown): ReviseDayPlanInput {
 
 type UnitRun = Segment["freeRuns"][number];
 export type RunGroup = { run: UnitRun; count: number };
-// One column of the horizontal plan: a 30-minute block (with its level band) or the free runs; the drinks that fall inside it.
+// One column of the horizontal plan: a doping block or free runs, with their scheduled drinks.
 export type ColumnView = {
   kind: "block" | "free"; level: 2 | 3 | null; label: string | null; underfilled: boolean;
   startMinute: number; minutes: number; drinks: { minute: number; item: DopingItem }[]; runs: RunGroup[];
@@ -217,7 +216,6 @@ export function segmentView(seg: Segment, items: readonly DopingItem[]): Segment
 
 // The stored plan back into segments (same renderer as a fresh recommendation): consecutive picks of one character make a segment.
 export function segmentsFromPicks(picks: readonly DayPlanPick[], mesoOf: (todoId: string) => number): Segment[] {
-  const { BLOCK_MINUTES, MIN_BLOCK_FILL } = DAY_PLAN;
   const sorted = [...picks].sort((a, b) => a.position - b.position);
   const segments: Segment[] = [];
   for (const [i, p] of sorted.entries()) {
@@ -249,7 +247,7 @@ export function segmentsFromPicks(picks: readonly DayPlanPick[], mesoOf: (todoId
     } else if (previous?.block && sorted[i - 1]?.block_no === p.block_no) {
       previous.runs.push(...units);
     } else {
-      const block = { level: p.block_level ?? 2, runs: units, minutes: 0, transitionMinutes: 0, slackMinutes: 0, capacityMinutes: BLOCK_MINUTES, blockCount: 1, fill: 0, underfilled: false } as const;
+      const block = { level: p.block_level ?? 2, runs: units, minutes: 0, transitionMinutes: 0, slackMinutes: 0, ...blockFillMetrics(units, 0) };
       seg.blocks.push(block);
       parts.push({ runs: units, block });
     }
@@ -257,11 +255,7 @@ export function segmentsFromPicks(picks: readonly DayPlanPick[], mesoOf: (todoId
   for (const seg of segments) {
     for (const b of seg.blocks) {
       b.minutes = b.runs.reduce((s, r) => s + r.unitMinutes, 0);
-      const longest = Math.max(0, ...b.runs.filter((r) => r.kind !== "mission" && r.level > 1).map((r) => r.unitMinutes));
-      b.capacityMinutes = Math.max(1, Math.ceil(longest / BLOCK_MINUTES)) * BLOCK_MINUTES;
-      b.blockCount = b.capacityMinutes / BLOCK_MINUTES;
-      b.fill = b.minutes / b.capacityMinutes;
-      b.underfilled = b.fill < MIN_BLOCK_FILL;
+      Object.assign(b, blockFillMetrics(b.runs, b.minutes));
       b.transitionMinutes = transitionMinutesFor(b.runs);
       b.slackMinutes = b.transitionMinutes;
     }
@@ -318,12 +312,9 @@ function movedParts(parts: SegmentPart[], runs: UnitRun[]): SegmentPart[] {
           append(units);
         } else {
           const minutes = units.reduce((sum, run) => sum + run.unitMinutes, 0);
-          const blockCount = Math.max(1, Math.ceil(minutes / DAY_PLAN.BLOCK_MINUTES));
-          const capacityMinutes = blockCount * DAY_PLAN.BLOCK_MINUTES;
-          const fill = minutes / capacityMinutes;
           const transitionMinutes = transitionMinutesFor(units);
-          append(units, { level, runs: units, minutes, capacityMinutes, blockCount, fill,
-            underfilled: fill < DAY_PLAN.MIN_BLOCK_FILL, transitionMinutes, slackMinutes: transitionMinutes });
+          append(units, { level, runs: units, minutes, ...blockFillMetrics(units, minutes),
+            transitionMinutes, slackMinutes: transitionMinutes });
         }
       }
     }

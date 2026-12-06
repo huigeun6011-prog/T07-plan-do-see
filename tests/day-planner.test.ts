@@ -120,13 +120,13 @@ function timeline(segment: Segment, items: readonly DopingItem[]) {
 
 it("opens the longer full-doping boss in the worked example and derives all drinks from the table", () => {
   const plan = recommend(example, realItems, 60);
-  expect(plan).toMatchObject({ minutes: 60, transitionMinutes: 3 });
+  expect(plan).toMatchObject({ minutes: 60, transitionMinutes: 2 });
   expect(plan.meso).toBe(1_460_000_000);
   expect(plan.warnings).toEqual([]);
   expect(plan.segments.map((segment) => [
     segment.characterId, segment.startMinute, segment.blocks[0].level, segment.blocks[0].minutes,
-  ])).toEqual([["가", 0, 3, 30], ["나", 31, 2, 30]]);
-  expect(picked(plan)).toEqual(["가2", "가4", "나1", "나2", "나3"]);
+  ])).toEqual([["가", 0, 3, 30], ["나", 31, 2, 25]]);
+  expect(picked(plan)).toEqual(["가2", "가4", "나1", "나3", "나2"]);
   const initialCollector = [
     "챔피언의 가호", "콜렉터의 영약", "영웅의 메아리", "명예의 영약", "전설의 영웅 비약", "세이람의 영약",
     "반짝이는 빨간 별", "유니온의 힘", "VIP 버프 능력치",
@@ -178,6 +178,39 @@ it.each([[10, 20], [13, 17]])("fits %i + %i registered minutes in one block and 
       expect.objectContaining({ minutes: 30, transitionMinutes: 1, slackMinutes: 1, capacityMinutes: 30, fill: 1 }),
     ]);
   }
+});
+
+it("allows 30 minutes for a single boss and excludes missions from the boss count", () => {
+  const solo = recommend([run("solo", "a", 3, 30, 1)], [], 30);
+  expect(solo.segments[0].blocks[0]).toMatchObject({ minutes: 30, capacityMinutes: 30, blockCount: 1, fill: 1 });
+
+  const mixed = recommend([
+    run("opener", "a", 3, 20, 1), run("boss", "a", 3, 5, 1),
+    run("mission", "a", 3, 5, 0, { kind: "mission" }),
+    run("extra-boss", "a", 3, 5, 1),
+  ], [], 30);
+  expect(mixed.segments[0].blocks[0]).toMatchObject({
+    minutes: 30, capacityMinutes: 30, fill: 1,
+    runs: [{ todoId: "boss" }, { todoId: "opener" }, { todoId: "mission" }],
+  });
+});
+
+it("counts all selected units of one boss when applying the recommendation cap", () => {
+  const boss = { kind: "boss", units: 3 } as const;
+  const counted = run("counted", "a", 3, 8, 1, boss);
+  const lower = run("lower", "a", 1, 5, 1);
+  const plan = recommend([counted, lower], [], 30);
+  expect(plan.segments[0].blocks[0]).toMatchObject({
+    minutes: 29, capacityMinutes: 29, blockCount: 1, fill: 1,
+    runs: [{ todoId: "counted", batchUnits: 3 }, { todoId: "lower" }],
+  });
+
+  const longer = run("counted", "a", 1, 10, 1, boss);
+  const free = recommend([longer], [], 30);
+  expect(free.minutes).toBe(20);
+  expect(free.segments[0].freeRuns).toMatchObject([{ todoId: "counted", batchUnits: 2 }]);
+  expect(recommendWithMustDos([longer], [], 30, { counted: "any" }))
+    .toEqual({ ok: false, unavailableTodoIds: ["counted"] });
 });
 
 it("adds zero after a lone boss and three gaps within a four-boss block", () => {
@@ -343,8 +376,8 @@ it("keeps own picks in first-fit blocks and warns when a block is underfilled", 
     run("hunt", "a", 1, 3, 0, { kind: "mission", units: 2 }),
   ], []);
   expect(picked(plan)).toEqual(["high", "low", "mid", "hunt", "hunt"]);
-  expect(plan.segments[0].blocks[0]).toMatchObject({ minutes: 20, capacityMinutes: 30, underfilled: true });
-  expect(plan.warnings).toEqual([{ kind: "underfilled-block", characterId: "a", fill: 20 / 30 }]);
+  expect(plan.segments[0].blocks[0]).toMatchObject({ minutes: 20, capacityMinutes: 29, underfilled: true });
+  expect(plan.warnings).toEqual([{ kind: "underfilled-block", characterId: "a", fill: 20 / 29 }]);
 });
 
 it("uses blank duration as 30 minutes, skips unusable rows and resets buffs at a character switch", () => {
@@ -408,14 +441,14 @@ it("leaves a 20-minute budget unused when the only run needs an underfilled bloc
   });
 });
 
-it("fills a full-doping block with 15, 10 and 5 minutes before considering a lucrative free boss", () => {
+it("keeps the third boss out of a full-doping block when it would reach 30 minutes", () => {
   const runs = [
     run("full-15", "a", 3, 15, 2), run("full-10", "a", 3, 10, 1),
     run("low-5", "a", 1, 5, 1), run("lucrative", "a", 1, 28, 1000),
   ];
   const plan = recommend(runs, [], 30);
-  expect(plan.segments[0].blocks).toMatchObject([{ level: 3, minutes: 30, fill: 1 }]);
-  expect(picked(plan)).toEqual(["full-10", "low-5", "full-15"]);
+  expect(plan.segments[0].blocks).toMatchObject([{ level: 3, minutes: 25, capacityMinutes: 30 }]);
+  expect(picked(plan)).toEqual(["full-10", "full-15", "low-5"]);
   expect(recommend(runs, [], 30)).toEqual(plan);
 });
 
@@ -425,8 +458,8 @@ it("chooses the same-level subset that uses all 12 spare minutes ahead of a lucr
     run("full-7", "a", 3, 7, 1), run("full-5", "a", 3, 5, 1),
     run("low-12", "a", 1, 12, 1000),
   ], [], 30);
-  expect(plan.segments[0].blocks[0].minutes).toBe(30);
-  expect(picked(plan).sort()).toEqual(["full-5", "full-7", "opener"]);
+  expect(plan.segments[0].blocks[0].minutes).toBe(26);
+  expect(picked(plan).sort()).toEqual(["full-8", "opener"]);
 });
 
 it("checks whether a different subset can reach 80 percent before treating an opener as underfilled", () => {
@@ -438,14 +471,14 @@ it("checks whether a different subset can reach 80 percent before treating an op
   expect(plan.warnings).toEqual([]);
 });
 
-it("fills lower-level slack by minutes, then meso and todo order, leaving a one-minute gap for the tiny run", () => {
+it("fills lower-level slack to 29 by minutes, then meso and todo order", () => {
   const runs = [
     run("opener", "a", 3, 20, 1), run("shorter-fill", "a", 1, 8, 1000),
     run("low-6", "a", 1, 6, 10), run("a-low-3", "a", 1, 3, 2),
     run("b-low-3", "a", 1, 3, 2), run("cheap-3", "a", 1, 3, 1),
     run("z-one-minute", "a", 1, 1, 1),
   ];
-  expect(picked(recommend(runs, [], 30))).toEqual(["opener", "a-low-3", "low-6", "z-one-minute"]);
+  expect(picked(recommend(runs, [], 30))).toEqual(["opener", "shorter-fill", "z-one-minute"]);
   expect(picked(recommend(runs.filter((entry) => entry.todoId !== "z-one-minute"), [], 30)))
     .toEqual(["opener", "a-low-3", "low-6"]);
 });
@@ -477,6 +510,14 @@ it("accepts 30 registered minutes of pinned bosses and displays the extra transi
   expect(result).toMatchObject({ ok: true, plan: { minutes: 30, transitionMinutes: 1 } });
 });
 
+it("separates required bosses when three pins would bring the block to 30 minutes", () => {
+  const boss = { kind: "boss" } as const;
+  const runs = [run("a", "hero", 2, 19, 1, boss), run("b", "hero", 2, 10, 1, boss), run("c", "hero", 2, 1, 1, boss)];
+  const result = recommendWithMustDos(runs, [], 30, { a: "any", b: "any", c: "any" });
+  if (!result.ok) throw new Error("Expected a recommendation");
+  expect(result.plan.segments[0].blocks.map((block) => block.minutes)).toEqual([29, 1]);
+});
+
 it("reserves the pin and selects a free boss when no optional block can qualify", () => {
   const boss = { kind: "boss" } as const;
   const result = recommendWithMustDos([
@@ -501,10 +542,10 @@ it("fills a pinned boss's block with the best same-level subset before opening a
   const pins = { limbo: "first" } as const;
   const result = recommendWithMustDos(runs, [], 30, pins);
   if (!result.ok) throw new Error("Expected a recommendation");
-  expect(picked(result.plan)).toEqual(["limbo", "a-six", "b-four"]);
+  expect(picked(result.plan)).toEqual(["limbo", "a-six"]);
   expect(result.plan).toMatchObject({
-    minutes: 30, transitionMinutes: 2, warnings: [],
-    segments: [{ characterId: "a", blocks: [{ level: 3, minutes: 30, fill: 1 }] }],
+    minutes: 26, transitionMinutes: 1, warnings: [],
+    segments: [{ characterId: "a", blocks: [{ level: 3, minutes: 26, capacityMinutes: 30 }] }],
   });
   expect(recommendWithMustDos(runs, [], 30, pins)).toEqual(result);
 });
