@@ -89,7 +89,7 @@ describe("diary export", () => {
       todo: await sql`SELECT * FROM todo ORDER BY id`,
       plan_pick: await sql`SELECT * FROM plan_pick ORDER BY id`,
       run_record: await sql`
-        SELECT id, todo_id, run_date::text, units, started_at, ended_at, actual_minutes, miss_reason, miss_reason_auto, done, use_yn, created_at
+        SELECT id, todo_id, run_date::text, units, started_at, ended_at, actual_minutes, actual_seconds, miss_reason, miss_reason_auto, done, use_yn, created_at
         FROM run_record ORDER BY id
       `,
     };

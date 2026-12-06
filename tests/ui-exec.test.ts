@@ -19,14 +19,25 @@ describe("day stopwatch", () => {
   const start = at.getTime();
   const sec = (n: number) => start + n * 1000;
 
-  it("keeps independent wall-clock measurements and exceeds the budget strictly", () => {
+  it("keeps independent wall-clock measurements and compares rounded active minutes", () => {
     const first = toggleStopwatch(undefined, start);
     const second = toggleStopwatch(undefined, sec(180));
     expect(stopwatchView(undefined, sec(240), 4)).toEqual({ time: "00:00", tone: "idle" });
     expect(stopwatchView(first, sec(240), 4)).toEqual({ time: "04:00", tone: "running" });
-    expect(stopwatchView(first, sec(240) + 1, 4)).toEqual({ time: "04:00", tone: "late" });
+    expect(stopwatchView(first, sec(240) + 1, 4)).toEqual({ time: "04:00", tone: "running" });
     expect(stopwatchView(first, sec(277), 4)).toEqual({ time: "04:37", tone: "late" });
     expect(stopwatchView(second, sec(277), 4)).toEqual({ time: "01:37", tone: "running" });
+  });
+
+  it("turns red at 10:30 for a 10-minute plan, including when finished", () => {
+    const running = toggleStopwatch(undefined, start);
+    expect(stopwatchView(running, sec(629) + 999, 10)).toEqual({ time: "10:29", tone: "running" });
+    expect(stopwatchView(running, sec(630), 10)).toEqual({ time: "10:30", tone: "late" });
+    const before = finishStopwatch(running, sec(629) + 999)!.timer;
+    const atThreshold = finishStopwatch(running, sec(630))!.timer;
+    expect(stopwatchView(before, sec(700), 10)).toEqual({ time: "10:29", tone: "finished" });
+    expect(stopwatchView(atThreshold, sec(700), 10)).toEqual({ time: "10:30", tone: "finished-late" });
+    expect(stopwatchView(toggleStopwatch(running, sec(630)), sec(700), 10)).toEqual({ time: "10:30", tone: "paused" });
   });
 
   it("freezes on pause and excludes the gap from elapsed minutes and the late threshold", () => {

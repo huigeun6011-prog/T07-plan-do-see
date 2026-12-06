@@ -88,12 +88,11 @@ function readDigit(pixels: Pixels, x: number, y: number, leading: boolean) {
   return DIGITS.indexOf(lit);
 }
 
-export function readTimer(pixels: Pixels, calibration: Calibration): number | null {
-  // The supplied game layout uses two panel heights. Check both with a
-  // small tolerance and read the digits relative to the best label match.
+export function readTimer(pixels: Pixels, calibration: Calibration, panelOffsets: readonly number[] = [0, 49]): number | null {
+  // Check each supported panel height and read the digits relative to the best label match.
   let bestScore = 0.86;
   let bestOffset: number | null = null;
-  for (const center of [0, 49]) {
+  for (const center of panelOffsets) {
     for (let offset = center - 2; offset <= center + 2; offset++) {
       const score = matchShape(pixels, REGIONS.timer, calibration.timerLabel, 0, offset);
       if (score > bestScore) {

@@ -4,6 +4,7 @@ import { buildWeekSummary, type WeekSummaryItem } from "../week-summary";
 import type { WeekData, WeekGroup, WeekPeriod, WeekTodo } from "../../db/week";
 import type { RegistrationData, RegistrationEntry } from "../../db/register";
 import { isStaleTodo, type Baseline, type BaseEntry, type Draft } from "./draft";
+import { cycleCount, unitsToSend } from "./pizza";
 
 export const entryFields = (e: RegistrationEntry): EntryFields => ({
   kind: entryKind(e.tags), title: e.title, minutes: e.clear_minutes, partySize: e.party_size, rewardMeso: Number(e.reward_meso),
@@ -27,6 +28,13 @@ export function baselineOf(week: WeekData, reg: RegistrationData): Baseline {
 
 // Done on an earlier Seoul day: shown fixed, not clickable (the server refuses it as well).
 export const isLockedDone = (t: Pick<WeekTodo, "is_done" | "today_done" | "target_count">): boolean => t.target_count === 1 && t.is_done && !t.today_done;
+
+export function todoClickProgress(todo: Pick<WeekTodo, "target_count" | "other_days_units" | "today_units" | "is_done">) {
+  const { target_count: target, other_days_units: floor } = todo;
+  if (target < 2) return { done: !todo.is_done };
+  const count = Math.min(target, floor + todo.today_units);
+  return { units: unitsToSend(floor, cycleCount(floor, count, target)) };
+}
 
 function withDraft(t: WeekTodo, d: Draft["todos"][string] | undefined, today: string): WeekTodo {
   if (!d) return t;

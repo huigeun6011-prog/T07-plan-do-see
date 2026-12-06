@@ -17,7 +17,7 @@ import type { RegistrationData } from "../register/types";
 import { allCharacterColors } from "../../lib/ui/summary-chart";
 import { draftProblem, entriesOf, ownersOf } from "../../lib/ui/edit-model";
 import { finishStopwatch, toggleStopwatch, type Stopwatch } from "../../lib/ui/exec";
-import { automaticTarget, BOSS_NAMES, bossTargets, manualBossTargets, measuredStopwatch, parseBossDuration, type BossMeasurement, type BossTarget } from "../../lib/ui/auto-boss-measurement";
+import { automaticTarget, BOSS_NAMES, bossTargets, canAttachBossMeasurement, manualBossTargets, parseBossDuration, stageBossMeasurement, type BossMeasurement, type BossTarget } from "../../lib/ui/auto-boss-measurement";
 import { useAutoBossCapture } from "./useAutoBossCapture";
 import { Spinner } from "../components/Spinner";
 import { SignOutButton } from "../auth/SignOutButton";
@@ -88,13 +88,14 @@ export function HomeScreen({ owner, week, reg, catalog, icons, jobs, edit: editP
     setMode(next);
     if (shouldRefreshOnSwitch(mode, next)) router.refresh(); // background: the screen has already switched
   };
-  const { draft, setDraft, restored } = useDraft(owner);
+  const { draft, setDraft, restored, getDraft } = useDraft(owner);
   // The baseline also knows today's stored plan and its saved reasons (for the `pick.miss` changes).
   const base = useMemo(() => {
     const b = baselineOf(week, reg);
     const st = dayData?.stored;
     return st ? { ...b, day: { planId: st.plan.id, miss: Object.fromEntries(st.picks.map((p) => [p.todo_id, p.miss_reason])) } } : b;
   }, [week, reg, dayData]);
+  const setD = (f: (d: Draft) => Draft) => setDraft((d) => normalizeDraft(f(d), base));
   const view = useMemo(() => applyDraftToWeek(week, draft), [week, draft]);
   const rank = useMemo(() => new Map(reg.characters.flatMap((g) => g.entries).map((e, i) => [e.root_id, i] as const)), [reg]); // saved entry order
   const colors = useMemo(() => allCharacterColors(reg.characters.map((g) => g.character)), [reg]);
@@ -144,17 +145,14 @@ export function HomeScreen({ owner, week, reg, catalog, icons, jobs, edit: editP
       todoId: todo.id, title: todo.title, character: character.name,
       characterId: character.id, imageUrl: todo.bossImageUrl,
     })))), [view]);
-  const maySetTime = (id: string) => {
-    const saved = base.todos[id];
-    const pending = draft.todos[id];
-    return !!saved && !saved.is_done && saved.minutes === null && !locked
-      && !pending?.done && pending?.minutes === undefined
-      && pending?.startedAt === undefined && pending?.endedAt === undefined
-      && !stopwatchesRef.current.get(timerKey(id));
-  };
   const attachMeasurement = (measurement: BossMeasurement, target: BossTarget) => {
-    if (!maySetTime(target.todoId)) return false;
-    changeStopwatches((cur) => new Map(cur).set(timerKey(target.todoId), measuredStopwatch(measurement)));
+    const todo = planner.todoById.get(target.todoId);
+    if (locked || !todo) return false;
+    const key = timerKey(todo.id);
+    const staged = stageBossMeasurement(getDraft(), base, todo, measurement, stopwatchesRef.current.get(key));
+    if (!staged) return false;
+    setD(() => staged.draft);
+    changeStopwatches((cur) => new Map(cur).set(key, staged.timer));
     if (!dayData?.stored?.picks.some((pick) => pick.todo_id === target.todoId)) {
       setOutsideBosses((current) => current.some((item) => item.day === base.today && item.todoId === target.todoId)
         ? current : [...current, { ...target, day: base.today }]);
@@ -199,7 +197,8 @@ export function HomeScreen({ owner, week, reg, catalog, icons, jobs, edit: editP
     ...capture,
     pending: bossPending.filter((item) => item.day === base.today).map((item) => ({
       id: item.id, boss: item.boss, seconds: item.seconds, title: item.boss && BOSS_NAMES[item.boss], estimated: item.estimated,
-      options: manualBossTargets(item, targets).filter((target) => maySetTime(target.todoId)),
+      options: manualBossTargets(item, targets).filter((target) => !locked
+        && canAttachBossMeasurement(draft, base, target.todoId, stopwatches.get(timerKey(target.todoId)))),
     })),
     outside: outsideBosses.filter((item) => item.day === base.today
       && !dayData?.stored?.picks.some((pick) => pick.todo_id === item.todoId)
@@ -320,7 +319,6 @@ export function HomeScreen({ owner, week, reg, catalog, icons, jobs, edit: editP
   const lastCount = useRef(0); // keep the last number on screen while the bar fades out
   if (count > 0) lastCount.current = count;
   const revert = () => { tokens.cancel(); setDraft(emptyDraft()); setFailed({}); setToast(null); };
-  const setD = (f: (d: Draft) => Draft) => setDraft((d) => normalizeDraft(f(d), base));
   const [staleNote, setStaleNote] = useState(0);
   useEffect(() => { // a restored draft: earlier days' checks are dropped (and said so), the rest is normalized
     if (!restored) return;

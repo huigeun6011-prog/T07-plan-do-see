@@ -6,6 +6,7 @@ import { DRAFT_KEY, emptyDraft, parseDraft, type Draft } from "../../lib/ui/draf
 export function useDraft(owner: string) {
   const storageKey = `${DRAFT_KEY}:${owner}`;
   const [draft, setDraftState] = useState<Draft>(emptyDraft);
+  const current = useRef(draft);
   const [restored, setRestored] = useState<Draft | null>(null);
   const ready = useRef(false);
 
@@ -16,20 +17,24 @@ export function useDraft(owner: string) {
       found = parseDraft(text);
       if (text && !found) localStorage.removeItem(storageKey); // malformed or from an unknown version: start clean
     } catch {}
-    if (found) { setDraftState(found); setRestored(found); }
+    if (found) {
+      current.current = found;
+      setDraftState(found);
+      setRestored(found);
+    }
     ready.current = true;
   }, [storageKey]);
   const setDraft = useCallback((next: Draft | ((d: Draft) => Draft)) => {
-    setDraftState((d) => {
-      const n = typeof next === "function" ? next(d) : next;
-      if (ready.current) {
-        try {
-          if (JSON.stringify(n) === JSON.stringify(emptyDraft())) localStorage.removeItem(storageKey);
-          else localStorage.setItem(storageKey, JSON.stringify(n));
-        } catch {}
-      }
-      return n;
-    });
+    const n = typeof next === "function" ? next(current.current) : next;
+    current.current = n;
+    setDraftState(n);
+    if (ready.current) {
+      try {
+        if (JSON.stringify(n) === JSON.stringify(emptyDraft())) localStorage.removeItem(storageKey);
+        else localStorage.setItem(storageKey, JSON.stringify(n));
+      } catch {}
+    }
   }, [storageKey]);
-  return { draft, setDraft, restored };
+  // Capture can arrive before a previous draft edit has rendered.
+  return { draft, setDraft, restored, getDraft: () => current.current };
 }

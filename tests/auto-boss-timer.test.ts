@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { BossScreenTracker, readBossScreen } from "../lib/ui/auto-boss-screen";
-import { automaticTarget, bossTargets, formatBossDuration, manualBossTargets, measuredStopwatch, parseBossDuration, type BossMeasurement, type BossTarget } from "../lib/ui/auto-boss-measurement";
-import { emptyDraft, setTodoProgress, toChanges, type Baseline } from "../lib/ui/draft";
-import { finishStopwatch, stopwatchView } from "../lib/ui/exec";
+import { automaticTarget, bossTargets, formatBossDuration, manualBossTargets, measuredStopwatch, parseBossDuration, stageBossMeasurement, type BossMeasurement, type BossTarget } from "../lib/ui/auto-boss-measurement";
+import { emptyDraft, setTodoProgress, toChanges, type Baseline, type TodoDraft } from "../lib/ui/draft";
+import { stopwatchView, toggleStopwatch } from "../lib/ui/exec";
+import { todoClickProgress } from "../lib/ui/week-draft";
 
 const epoch = Date.UTC(2026, 11, 4, 12);
 const t = (second: number) => epoch + 1000 * second;
@@ -38,6 +39,82 @@ function lucidCombat(tracker: BossScreenTracker, second: number, remaining: numb
 function lucidTower(tracker: BossScreenTracker, second: number, remaining: number) {
   return tracker.observe({ time: t(second), remaining, rewardBoss: "lucid", difficulty: "H" });
 }
+
+type CaptureSample = Parameters<BossScreenTracker["observe"]>[0];
+const willCombat = (second: number, remaining: number, willPhase: 1 | 2 | 3): CaptureSample =>
+  ({ time: t(second), remaining, combatBoss: "will", difficulty: "H", willPhase });
+const willReward = (second: number, remaining: number): CaptureSample =>
+  ({ time: t(second), remaining, rewardBoss: "will", difficulty: "H" });
+const willCountdown = (phase: 1 | 2 | 3, ...times: number[]) =>
+  times.map((second) => willCombat(second, 1200 - second, phase));
+const willCombatSamples = [
+  ...willCountdown(1, 4, 5, 20, 35, 50, 65, 80, 99),
+  willCombat(101, 4, 1), { time: t(107), remaining: null, blackout: true },
+  ...willCountdown(2, 110, 125, 140, 155, 170, 187), willCombat(188, 4, 2),
+  { time: t(194), remaining: null, blackout: true },
+  ...willCountdown(3, 198, 209), willCombat(210, 5, 3),
+];
+const willRewardSamples = [willReward(217, 293), willReward(218, 292), willReward(219, 291)];
+
+function captureMeasurements(samples: CaptureSample[]) {
+  const tracker = new BossScreenTracker();
+  return samples.flatMap((sample) => tracker.observe(sample).measurement ?? []);
+}
+
+describe("Hard Will capture", () => {
+  it("stages only the independently ticking reward clock as a clear for the hard catalog title", () => {
+    const tracker = new BossScreenTracker();
+    for (const sample of [...willCombatSamples, willRewardSamples[0]]) {
+      expect(tracker.observe(sample).measurement).toBeUndefined();
+    }
+    const measurement = tracker.observe(willRewardSamples[1]).measurement;
+    expect(measurement).toMatchObject({ boss: "will", difficulty: "H", endedAt: t(210), seconds: 210, estimated: false });
+    expect(tracker.observe(willRewardSamples[2]).measurement).toBeUndefined();
+    const hard = { ...adela, title: "하드 윌" };
+    const normal = { ...hoyoung, title: "노멀 윌" };
+    expect(bossTargets(measurement!, [hard, normal, adela])).toEqual([hard]);
+  });
+
+  it("rejects later starts, skipped or mismatched phases, unverified difficulty and practice", () => {
+    const missedPhase = willCombatSamples.filter((sample) => sample.willPhase !== 2);
+    const restartedClock = willCombatSamples.map((sample) =>
+      sample.willPhase === 2 && sample.remaining !== null && sample.remaining > 5
+        ? { ...sample, remaining: sample.remaining + 108 } : sample);
+    const unknownDifficulty = willCombatSamples.map((sample) =>
+      sample.willPhase === 2 ? { ...sample, difficulty: undefined, willPhase: undefined } : sample);
+    const practice = willCombatSamples.map((sample, i) => i === 0 ? { ...sample, practice: true } : sample);
+    for (const combat of [willCombatSamples.filter((sample) => sample.time >= t(110)),
+      willCombatSamples.filter((sample) => sample.time >= t(198)), missedPhase,
+      restartedClock, unknownDifficulty, practice]) {
+      expect(captureMeasurements([...combat, ...willRewardSamples])).toEqual([]);
+    }
+  });
+
+  it("rejects a missing exit countdown, the shared map alone and an intervening exit or other boss", () => {
+    const noPillar = willRewardSamples.map(({ time, remaining }) => ({
+      time, remaining, combatBoss: "will", difficulty: "H", willPhase: 3,
+    }) satisfies CaptureSample);
+    expect(captureMeasurements([...willCombatSamples.slice(0, -1), ...willRewardSamples])).toEqual([]);
+    expect(captureMeasurements([...willCombatSamples, ...noPillar])).toEqual([]);
+    for (const interrupted of [
+      { time: t(215), remaining: 599 },
+      { time: t(215), remaining: 1199, combatBoss: "limbo" } as const,
+    ]) {
+      expect(captureMeasurements([...willCombatSamples, interrupted, ...willRewardSamples])).toEqual([]);
+    }
+  });
+
+  it("requires consecutive fresh reward readings that backdate to the end of phase three", () => {
+    for (const rewardSamples of [
+      [willReward(217, 293), willReward(218, 293), willReward(219, 293)],
+      [willReward(217, 293), { time: t(218), remaining: null }, willReward(219, 291)],
+      [willReward(217, 300), willReward(218, 299)],
+      [willReward(240, 293), willReward(241, 292)],
+    ]) {
+      expect(captureMeasurements([...willCombatSamples, ...rewardSamples])).toEqual([]);
+    }
+  });
+});
 
 describe("daily plan auto stopwatch", () => {
   it("measures one Lucid clear through both five-second transitions and the decimal countdown", () => {
@@ -296,24 +373,61 @@ describe("daily plan auto stopwatch", () => {
     expect(measuredStopwatch({ ...unknown, seconds })).toMatchObject({ elapsedMs: 138_000, startedAt: t(-11) });
   });
 
-  it("keeps a measured stopwatch outside the draft until the existing completion action", () => {
+  const todo = { id: adela.todoId, is_done: false, target_count: 1, today_units: 0, other_days_units: 0 };
+  const saved = { is_done: false, target_count: 1, today_units: 0, minutes: null };
+  const base: Baseline = {
+    today: "2026-12-04", chars: [], entries: [], todos: { [todo.id]: saved },
+  };
+  it("stages completion and exact time for a unique verified match before Apply", () => {
+    const target = automaticTarget(bossTargets(clear, [adela]));
+    expect(target?.todoId).toBe(todo.id);
     const draft = emptyDraft();
-    const base: Baseline = {
-      today: "2026-12-04",
-      chars: [],
-      entries: [],
-      todos: { "11": { is_done: false, target_count: 1, today_units: 0, minutes: null } },
-    };
-    const timer = measuredStopwatch(clear);
+    const { timer, draft: staged } = stageBossMeasurement(draft, base, todo, clear, undefined)!;
     expect(timer).toEqual({ status: "finished", startedAt: epoch, changedAt: t(127), elapsedMs: 127000 });
-    expect(stopwatchView(timer, t(140), 2)).toEqual({ time: "02:07", tone: "finished-late" });
-    expect(stopwatchView(timer, t(140), 3)).toEqual({ time: "02:07", tone: "finished" });
+    expect(toChanges(staged, base).map(({ change }) => change)).toEqual([
+      { op: "todo.done", todoId: todo.id, runDate: base.today, done: true },
+      { op: "run.times", todoId: todo.id, runDate: base.today, startedAt: new Date(epoch).toISOString(),
+        endedAt: new Date(t(127)).toISOString(), seconds: 127 },
+    ]);
     expect(toChanges(draft, base)).toEqual([]);
+    expect(stageBossMeasurement(staged, base, todo, clear, timer)).toBeUndefined();
+    expect(toChanges(setTodoProgress(staged, base, todo.id, todoClickProgress({ ...todo, is_done: true })), base)).toEqual([]);
+  });
 
-    const patch = finishStopwatch(timer, t(140))?.patch;
-    const edited = setTodoProgress(draft, base, adela.todoId, { done: true }, patch);
-    expect(toChanges(edited, base).map(({ change }) => change)).toMatchObject([{ op: "todo.done" }, { op: "run.times", seconds: 127 }]);
-    expect(edited.todos[adela.todoId]).toMatchObject(patch!);
+  it("uses the manually assigned duration and adds one counter unit while respecting earlier days", () => {
+    const measurement = { ...clear, estimated: true };
+    expect(automaticTarget(bossTargets(measurement, [adela]))).toBeUndefined();
+    expect(manualBossTargets(measurement, [adela])).toEqual([adela]);
+    const counter = { ...todo, target_count: 2, other_days_units: 1 };
+    const counterBase = { ...base, todos: { [todo.id]: { ...saved, target_count: 2 } } };
+    const { timer, draft: staged } = stageBossMeasurement(emptyDraft(), counterBase, counter, {
+      ...measurement, seconds: parseBossDuration("10:29")!,
+    }, undefined)!;
+    expect(stopwatchView(timer, t(700), 10)).toEqual({ time: "10:29", tone: "finished" });
+    expect(stopwatchView(measuredStopwatch({ ...measurement, seconds: 630 }), t(700), 10))
+      .toEqual({ time: "10:30", tone: "finished-late" });
+    expect(toChanges(staged, counterBase).map(({ change }) => change)).toMatchObject([
+      { op: "todo.units", units: 1 }, { op: "run.times", seconds: 629 },
+    ]);
+    const undo = todoClickProgress({ ...counter, today_units: 1, is_done: true });
+    expect(toChanges(setTodoProgress(staged, counterBase, todo.id, undo), counterBase)).toEqual([]);
+  });
+
+  it.each<TodoDraft>([{ done: true }, { units: 1 }, { minutes: 0 }, { startedAt: null }, { endedAt: null }, { seconds: 0 }])(
+    "keeps an existing todo draft intact (%j)", (edit) => {
+      const draft = { ...emptyDraft(), todos: { [todo.id]: edit } };
+      expect(stageBossMeasurement(draft, base, todo, clear, undefined)).toBeUndefined();
+    },
+  );
+
+  it("keeps existing saved completion, units, time and live or finished stopwatches", () => {
+    for (const edit of [{ is_done: true }, { target_count: 2, today_units: 1 }, { minutes: 0 }]) {
+      const recorded = { ...base, todos: { [todo.id]: { ...saved, ...edit } } };
+      expect(stageBossMeasurement(emptyDraft(), recorded, todo, clear, undefined)).toBeUndefined();
+    }
+    for (const timer of [toggleStopwatch(undefined, epoch), measuredStopwatch(clear)]) {
+      expect(stageBossMeasurement(emptyDraft(), base, todo, clear, timer)).toBeUndefined();
+    }
   });
 });
 

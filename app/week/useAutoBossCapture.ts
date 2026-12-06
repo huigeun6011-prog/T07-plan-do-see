@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BOSS_CAPTURE_REGIONS, BossScreenTracker, readBossScreen, type ScreenRecognition } from "../../lib/ui/auto-boss-screen";
+import { BOSS_CAPTURE_REGIONS, BossScreenTracker, readBossScreen, WILL_REWARD_SIZE, type ScreenRecognition } from "../../lib/ui/auto-boss-screen";
 import type { BossMeasurement } from "../../lib/ui/auto-boss-measurement";
 
 const SAMPLE_MS = 1000;
@@ -9,18 +9,23 @@ const SAMPLE_MS = 1000;
 type CaptureStatus = "off" | "connecting" | "watching" | "obscured" | "error";
 type Capture = { cleanup?: () => void };
 
-function createCrop(video: HTMLVideoElement, region: typeof BOSS_CAPTURE_REGIONS[keyof typeof BOSS_CAPTURE_REGIONS]) {
+function createCrop(
+  video: HTMLVideoElement,
+  region: typeof BOSS_CAPTURE_REGIONS[keyof typeof BOSS_CAPTURE_REGIONS],
+  size: { width: number; height: number } = region,
+) {
   const canvas = document.createElement("canvas");
-  canvas.width = region.width;
-  canvas.height = region.height;
+  canvas.width = size.width;
+  canvas.height = size.height;
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) throw new Error("Capture canvas unavailable");
+  if (size !== region) context.imageSmoothingQuality = "high";
   return () => {
     const sx = video.videoWidth / 2560;
     const sy = video.videoHeight / 1440;
     context.drawImage(video, region.x * sx, region.y * sy, region.width * sx, region.height * sy,
-      0, 0, region.width, region.height);
-    return context.getImageData(0, 0, region.width, region.height).data;
+      0, 0, size.width, size.height);
+    return context.getImageData(0, 0, size.width, size.height).data;
   };
 }
 
@@ -73,7 +78,7 @@ export function useAutoBossCapture(
     setStatus("connecting");
     setMessage(undefined);
     try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: "monitor" }, audio: false });
       if (active.current !== capture) {
         stream.getTracks().forEach((track) => track.stop());
         return;
@@ -107,6 +112,7 @@ export function useAutoBossCapture(
       const timer = createCrop(video, BOSS_CAPTURE_REGIONS.timer);
       const map = createCrop(video, BOSS_CAPTURE_REGIONS.map);
       const practice = createCrop(video, BOSS_CAPTURE_REGIONS.practice);
+      const willReward = createCrop(video, BOSS_CAPTURE_REGIONS.willReward, WILL_REWARD_SIZE);
       const sample = () => {
         if (active.current !== capture) return;
         const now = performance.timeOrigin + performance.now();
@@ -124,7 +130,7 @@ export function useAutoBossCapture(
         }
 
         try {
-          const result = tracker.observe(readBossScreen(now, timer(), map(), practice));
+          const result = tracker.observe(readBossScreen(now, timer(), map(), practice, willReward));
           setStatus(result.obscured ? "obscured" : "watching");
           setMessage(undefined);
           setRecognition(result.recognition);
