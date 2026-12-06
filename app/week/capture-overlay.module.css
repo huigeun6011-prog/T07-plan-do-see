@@ -175,3 +175,8 @@
   .root, .bar { width: min(244px, 100vw); }
   .menu { width: min(204px, calc(100vw - 16px)); }
 }
+
+/* If native PiP resizing is unavailable, let the document scroll to the menu. */
+@media (max-height: 130px) {
+  .menu { position: absolute; max-height: none; }
+}
