@@ -39,6 +39,8 @@ type Timers = {
 export type AutoBossPanel = {
   status: "off" | "connecting" | "watching" | "obscured" | "error";
   toggle: () => void;
+  overlay?: { open: () => Promise<void>; active: boolean; opening: boolean; error: boolean };
+  manualTitle?: string;
   message?: string;
   recognition?: ScreenRecognition;
   pending: readonly {
@@ -550,7 +552,8 @@ function AutoBossButtons({ autoBoss, pendingOpen, onTogglePending }: {
   const sharing = autoBoss.status === "watching" || autoBoss.status === "obscured";
   const recognition = autoBoss.recognition;
   const screen = SCREEN_LABEL[recognition?.phase ?? "waiting"];
-  const visible = recognition?.boss ? `${BOSS_NAMES[recognition.boss]} · ${screen}` : screen;
+  const bossTitle = autoBoss.manualTitle ?? (recognition?.boss && BOSS_NAMES[recognition.boss]);
+  const visible = bossTitle ? `${bossTitle} · ${screen}` : screen;
   const status = sharing ? visible : detail;
   const announcement = autoBoss.message ? `${status}. ${autoBoss.message}` : status;
   return (
@@ -567,8 +570,19 @@ function AutoBossButtons({ autoBoss, pendingOpen, onTogglePending }: {
           {autoBoss.status === "error" && <path d="M10 6.4v2.9M10 11.3v.01" />}
         </svg>
       </button>
+      {autoBoss.overlay && (
+        <button type="button" className="pd-ab" aria-label="보스 측정 작은 창 열기" title="보스 측정 작은 창 열기"
+          aria-disabled={autoBoss.overlay.active || autoBoss.overlay.opening}
+          onClick={autoBoss.overlay.open}>
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <rect x="2.5" y="4" width="15" height="12" rx="1.5" />
+            <rect x="9.5" y="9.5" width="5.5" height="4" rx=".5" />
+          </svg>
+        </button>
+      )}
+      {autoBoss.overlay?.error && <span role="status" className="pd-bossscreen">작은 창을 열지 못했어요</span>}
       <span className={sharing ? "pd-bossscreen" : "pd-dayvisuallyhidden"} role="status" id="pd-bosscapturestatus" aria-label={announcement}>
-        {sharing ? <><span className="pd-bossname">{recognition?.boss ? `${BOSS_NAMES[recognition.boss]} · ` : ""}</span><span>{screen}</span>{autoBoss.message && <span className="pd-dayvisuallyhidden">. {autoBoss.message}</span>}</> : announcement}
+        {sharing ? <><span className="pd-bossname">{bossTitle ? `${bossTitle} · ` : ""}</span><span>{screen}</span>{autoBoss.message && <span className="pd-dayvisuallyhidden">. {autoBoss.message}</span>}</> : announcement}
       </span>
       {autoBoss.pending.length > 0 && (
         <button type="button" className="pd-ab pd-bosspendingbtn" aria-expanded={pendingOpen} aria-controls="pd-bosspending"

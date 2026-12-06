@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { BOSS_CAPTURE_REGIONS, BossScreenTracker, readBossScreen, WILL_REWARD_SIZE, type ScreenRecognition } from "../../lib/ui/auto-boss-screen";
-import type { BossMeasurement } from "../../lib/ui/auto-boss-measurement";
+import type { BossDifficulty, BossMeasurement } from "../../lib/ui/auto-boss-measurement";
 
 const SAMPLE_MS = 1000;
 
 type CaptureStatus = "off" | "connecting" | "watching" | "obscured" | "error";
-type Capture = { cleanup?: () => void };
+type Capture = { cleanup?: () => void; combatEncounterId?: string };
 
 function createCrop(
   video: HTMLVideoElement,
@@ -30,29 +30,18 @@ function createCrop(
 }
 
 export function useAutoBossCapture(
-  enabled: boolean,
-  onMeasurement: (result: BossMeasurement) => void,
+  scope: string | null,
+  onMeasurement: (result: BossMeasurement, encounterId: string | undefined) => void,
   onDiscard: (id: string) => void,
 ) {
   const [status, setStatus] = useState<CaptureStatus>("off");
   const [message, setMessage] = useState<string>();
   const [recognition, setRecognition] = useState<ScreenRecognition>();
+  const [encounter, setEncounter] = useState<{ id: string; difficulty?: BossDifficulty; combatId?: string }>();
   const active = useRef<Capture | null>(null);
+  const sequence = useRef(0);
   const receive = useRef({ onMeasurement, onDiscard });
   receive.current = { onMeasurement, onDiscard };
-
-  useEffect(() => {
-    if (!enabled) {
-      setStatus("off");
-      setMessage(undefined);
-      setRecognition(undefined);
-    }
-    return () => {
-      const capture = active.current;
-      active.current = null;
-      capture?.cleanup?.();
-    };
-  }, [enabled]);
 
   const finish = (status: CaptureStatus = "off", reason?: string) => {
     const capture = active.current;
@@ -61,19 +50,34 @@ export function useAutoBossCapture(
     setStatus(status);
     setMessage(reason);
     setRecognition(undefined);
+    setEncounter(undefined);
   };
+
+  useLayoutEffect(() => {
+    const stop = () => finish();
+    stop();
+    window.addEventListener("pagehide", stop);
+    return () => {
+      window.removeEventListener("pagehide", stop);
+      const capture = active.current;
+      active.current = null;
+      capture?.cleanup?.();
+    };
+  }, [scope]);
 
   async function toggle() {
     if (active.current) {
       finish();
       return;
     }
-    if (!enabled) return;
+    if (!scope) return;
     if (!navigator.mediaDevices?.getDisplayMedia) {
       finish("error", "이 브라우저에서는 화면을 공유할 수 없습니다");
       return;
     }
     const capture: Capture = {};
+    const session = ++sequence.current;
+    const encounterId = (id: number) => `capture:${session}:${id}`;
     active.current = capture;
     setStatus("connecting");
     setMessage(undefined);
@@ -117,12 +121,15 @@ export function useAutoBossCapture(
         if (active.current !== capture) return;
         const now = performance.timeOrigin + performance.now();
         if (track.muted || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth) {
-          tracker.observe({ time: now, remaining: null });
+          const result = tracker.observe({ time: now, remaining: null });
+          capture.combatEncounterId = undefined;
+          setEncounter(result.encounterId === undefined ? undefined : { id: encounterId(result.encounterId), difficulty: result.difficulty });
           setStatus("obscured");
           setRecognition(undefined);
           return;
         }
         if (Math.abs(video.videoWidth / video.videoHeight - 16 / 9) > 0.015) {
+          capture.combatEncounterId = undefined;
           setStatus("obscured");
           setRecognition(undefined);
           setMessage("메이플이 있는 16:9 화면을 공유해 주세요");
@@ -131,11 +138,16 @@ export function useAutoBossCapture(
 
         try {
           const result = tracker.observe(readBossScreen(now, timer(), map(), practice, willReward));
+          const id = result.encounterId === undefined ? undefined : encounterId(result.encounterId);
+          capture.combatEncounterId = result.combatEncounterId === undefined || result.obscured
+            ? undefined : encounterId(result.combatEncounterId);
+          setEncounter(id === undefined ? undefined : { id, difficulty: result.difficulty, combatId: capture.combatEncounterId });
           setStatus(result.obscured ? "obscured" : "watching");
           setMessage(undefined);
           setRecognition(result.recognition);
           if (result.discard) receive.current.onDiscard(result.discard);
-          if (result.measurement) receive.current.onMeasurement(result.measurement);
+          if (result.measurement) receive.current.onMeasurement(result.measurement,
+            result.measurementEncounterId === undefined ? undefined : encounterId(result.measurementEncounterId));
         } catch {
           finish("error", "공유 화면을 읽을 수 없습니다");
         }
@@ -150,5 +162,10 @@ export function useAutoBossCapture(
     }
   }
 
-  return { status, message, recognition, toggle: () => { void toggle(); } };
+  return {
+    status, message, recognition, encounter,
+    toggle: () => { void toggle(); },
+    stop: () => { if (active.current) finish(); },
+    isCurrentCombat: (id: string) => active.current?.combatEncounterId === id,
+  };
 }

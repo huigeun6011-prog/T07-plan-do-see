@@ -54,7 +54,7 @@ export function bossTargets(measurement: BossMeasurement, targets: readonly Boss
     ? manualBossTargets(measurement, targets) : [];
 }
 
-export function manualBossTargets(measurement: BossMeasurement, targets: readonly BossTarget[]) {
+export function manualBossTargets(measurement: Pick<BossMeasurement, "boss" | "difficulty">, targets: readonly BossTarget[]) {
   if (!measurement.boss) return targets;
   return targets.filter((target) => targetBoss(target.title) === measurement.boss
     && (!measurement.difficulty || difficultyBadge(target.title)?.letter === measurement.difficulty));

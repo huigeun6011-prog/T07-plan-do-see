@@ -125,6 +125,7 @@ export function readBossScreen(
 
 export class BossScreenTracker {
   private encounter?: {
+    id?: number;
     boss?: Boss;
     timer: BossTimer | LucidTimer | WillTimer;
     difficulties: Set<BossDifficulty>;
@@ -134,6 +135,7 @@ export class BossScreenTracker {
     emitted: BossTimer["preview"];
     publishedId?: string;
   };
+  private nextEncounterId = 0;
   private obscuredSince?: number;
   private lastReading?: { time: number; remaining: number };
 
@@ -143,15 +145,20 @@ export class BossScreenTracker {
     const frozen = sample.remaining !== null && this.lastReading?.remaining === sample.remaining
       && sample.time - this.lastReading.time > 2000;
     const timer = this.encounter?.timer;
+    const encounterId = this.encounter?.practice ? undefined : this.encounter?.id;
+    const difficulty = this.encounter?.difficulties.size === 1
+      ? [...this.encounter.difficulties][0] : undefined;
     let recognition: ScreenRecognition = { phase: "waiting" };
-    if (frozen) return { ...result, recognition };
+    if (frozen) return { ...result, recognition, encounterId, difficulty, combatEncounterId: undefined };
     if (rewardBoss === "lucid") {
       if (timer?.phase === "reward" || result.measurement?.boss === "lucid") recognition = { phase: "reward", boss: rewardBoss };
     } else if (rewardBoss) recognition = { phase: "reward", boss: rewardBoss };
     else if (combatBoss) recognition = { phase: "combat", boss: combatBoss };
     else if (sample.blackout || timer?.phase === "provisional") recognition = { phase: "transition" };
     else if (timer?.phase === "combat" && timer.matchesCombat(sample.time, sample.remaining)) recognition = { phase: "combat" };
-    return { ...result, recognition };
+    const combatEncounterId = recognition.phase === "combat" && timer?.phase === "combat"
+      && timer.matchesCombat(sample.time, sample.remaining) ? encounterId : undefined;
+    return { ...result, recognition, encounterId, difficulty, combatEncounterId };
   }
 
   private measure(sample: ScreenSample) {
@@ -171,11 +178,11 @@ export class BossScreenTracker {
       this.obscuredSince = undefined;
     }
     const encounter = this.encounter;
-    if (!encounter) return { obscured: false };
+    if (!encounter) return { obscured: false, measurementEncounterId: undefined };
     if (encounter.boss && rewardBoss && rewardBoss !== encounter.boss) {
       this.encounter = undefined;
       this.obscuredSince = undefined;
-      return { obscured: false };
+      return { obscured: false, measurementEncounterId: undefined };
     }
 
     const reward = rewardBoss !== undefined && rewardBoss === encounter.boss;
@@ -208,6 +215,7 @@ export class BossScreenTracker {
     }
     const newStart = previousStart !== null && encounter.timer.startedAt !== previousStart;
     if (newStart || (encounter.timer.phase === "waiting" && wasMeasured)) {
+      encounter.id = undefined;
       if (encounter.timer instanceof BossTimer) encounter.boss = combatBoss;
       encounter.difficulties.clear();
       encounter.rewardDifficulty = undefined;
@@ -225,6 +233,7 @@ export class BossScreenTracker {
       encounter.practice = false;
     }
     const { result, resultTime, preview, startedAt, phase } = encounter.timer;
+    if (startedAt !== null) encounter.id ??= ++this.nextEncounterId;
     const finished = phase === "finished" && result && resultTime !== null
       ? { seconds: result.seconds, endedAt: resultTime, estimated: false }
       : null;
@@ -253,6 +262,7 @@ export class BossScreenTracker {
     return {
       obscured: this.obscuredSince !== undefined && wasMeasured && !finished,
       measurement: available,
+      measurementEncounterId: available ? encounter.id : undefined,
       discard,
     };
   }

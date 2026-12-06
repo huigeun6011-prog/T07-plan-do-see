@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { CatalogRow } from "../../lib/catalog";
 import { applyChanges } from "../../lib/ui/apply-client";
 import { afterApply, changeCount, dropStaleTodos, emptyDraft, normalizeDraft, toChanges, type Draft, type Keyed } from "../../lib/ui/draft";
@@ -17,8 +18,12 @@ import type { RegistrationData } from "../register/types";
 import { allCharacterColors } from "../../lib/ui/summary-chart";
 import { draftProblem, entriesOf, ownersOf } from "../../lib/ui/edit-model";
 import { finishStopwatch, toggleStopwatch, type Stopwatch } from "../../lib/ui/exec";
-import { automaticTarget, BOSS_NAMES, bossTargets, canAttachBossMeasurement, manualBossTargets, parseBossDuration, stageBossMeasurement, type BossMeasurement, type BossTarget } from "../../lib/ui/auto-boss-measurement";
+import { automaticTarget, BOSS_NAMES, canAttachBossMeasurement, formatBossDuration, manualBossTargets, parseBossDuration, stageBossMeasurement, type BossMeasurement, type BossTarget } from "../../lib/ui/auto-boss-measurement";
+import { capturePlanScopes, chooseOverlaySubject, matchingOverlayChoice, plannedOverlayTargets, recognizedCharacter, resolveCaptureTarget, type OverlayChoice, type OverlaySubject } from "../../lib/ui/capture-overlay";
+import { periodFor, todaySeoul } from "../../lib/time";
+import { CaptureOverlay } from "./CaptureOverlay";
 import { useAutoBossCapture } from "./useAutoBossCapture";
+import { useCapturePictureInPicture } from "./useCapturePictureInPicture";
 import { Spinner } from "../components/Spinner";
 import { SignOutButton } from "../auth/SignOutButton";
 import { DayPanel, useDayPlanner, type DayLoad } from "./DayPanel";
@@ -137,9 +142,35 @@ export function HomeScreen({ owner, week, reg, catalog, icons, jobs, edit: editP
   const [reading, setReading] = useState(false); // a screenshot is being read: locked like during `반영`
   const tokens = useRef(createRequestTokens()).current;
   const locked = busy || reading;
-  const [bossPending, setBossPending] = useState<(BossMeasurement & { day: string })[]>([]);
+  const [bossPending, setBossPending] = useState<(BossMeasurement & { scope: string })[]>([]);
   const [outsideBosses, setOutsideBosses] = useState<(BossTarget & { day: string })[]>([]);
   const bossResultState = useRef(new Map<string, "pending" | "interacting" | "closed">());
+  const [clockDay, setClockDay] = useState(base.today);
+  useEffect(() => {
+    const sync = () => setClockDay(todaySeoul(new Date()));
+    sync();
+    const now = new Date();
+    const midnight = setTimeout(sync, periodFor("daily", now).endsAt.getTime() - now.getTime());
+    window.addEventListener("focus", sync);
+    return () => {
+      clearTimeout(midnight);
+      window.removeEventListener("focus", sync);
+    };
+  }, [base.today]);
+  const storedPlan = dayData?.stored;
+  const scopes = storedPlan && dayData.today === base.today && clockDay === base.today
+    ? capturePlanScopes(owner, base.today, storedPlan.plan) : undefined;
+  const pendingScope = scopes?.pending;
+  const captureScope = edit ? null : scopes?.encounter ?? null;
+  const pip = useCapturePictureInPicture(captureScope);
+  const overlayChoice = useRef<OverlayChoice | undefined>(undefined);
+  const [manualChoice, setManualChoice] = useState<OverlayChoice>();
+  const changeOverlayChoice = (choice?: OverlayChoice) => {
+    overlayChoice.current = choice;
+    setManualChoice(choice);
+  };
+  const [menu, setMenu] = useState<{ mount: HTMLElement; subject?: OverlaySubject }>();
+  useLayoutEffect(() => { setMenu(undefined); }, [pip.mount]);
   const targets = useMemo<BossTarget[]>(() => [view.weekly, view.monthly].flatMap((period) =>
     period.groups.flatMap(({ character, bosses }) => bosses.map((todo) => ({
       todoId: todo.id, title: todo.title, character: character.name,
@@ -147,7 +178,7 @@ export function HomeScreen({ owner, week, reg, catalog, icons, jobs, edit: editP
     })))), [view]);
   const attachMeasurement = (measurement: BossMeasurement, target: BossTarget) => {
     const todo = planner.todoById.get(target.todoId);
-    if (locked || !todo) return false;
+    if (!captureScope || todaySeoul(new Date()) !== base.today || locked || !todo) return false;
     const key = timerKey(todo.id);
     const staged = stageBossMeasurement(getDraft(), base, todo, measurement, stopwatchesRef.current.get(key));
     if (!staged) return false;
@@ -159,43 +190,97 @@ export function HomeScreen({ owner, week, reg, catalog, icons, jobs, edit: editP
     }
     return true;
   };
-  const measurementKey = (id: string) => `${base.today}:${id}`;
+  const measurementKey = (id: string) => `${pendingScope}:${id}`;
   const dismissMeasurement = (id: string) => {
     bossResultState.current.set(measurementKey(id), "closed");
-    setBossPending((current) => current.filter((item) => item.day !== base.today || item.id !== id));
+    setBossPending((current) => current.filter((item) => item.scope !== pendingScope || item.id !== id));
   };
   const interactWithMeasurement = (id: string) => {
     const key = measurementKey(id);
     if (bossResultState.current.get(key) === "pending") bossResultState.current.set(key, "interacting");
   };
-  const capture = useAutoBossCapture(!edit && !!dayData?.stored && dayData.today === base.today, (measurement) => {
+  const capture = useAutoBossCapture(captureScope, (measurement, encounterId) => {
+    if (!captureScope || !pendingScope || todaySeoul(new Date()) !== base.today) return;
     const key = measurementKey(measurement.id);
     const state = bossResultState.current.get(key);
     if (state === "closed") return;
-    const target = automaticTarget(bossTargets(measurement, targets));
+    const choice = matchingOverlayChoice(overlayChoice.current, captureScope, encounterId);
+    const target = resolveCaptureTarget(measurement, targets, choice);
     // A recognized reward can upgrade a pending result. Keep any row the
     // user is already editing, and never reopen a dismissed or linked result.
     if (state !== "interacting" && target && attachMeasurement(measurement, target)) {
       dismissMeasurement(measurement.id);
       return;
     }
-    const pending = { ...measurement, day: base.today };
+    const pending = { ...measurement, scope: pendingScope };
     if (!state) bossResultState.current.set(key, "pending");
     setBossPending((current) => state
-      ? current.map((item) => item.day === base.today && item.id === measurement.id ? pending : item)
+      ? current.map((item) => item.scope === pendingScope && item.id === measurement.id ? pending : item)
       : [...current, pending]);
   }, dismissMeasurement);
+  const pendingToday = bossPending.filter((item) => item.scope === pendingScope);
   const assignMeasurement = (id: string, todoId: string, duration: string) => {
-    const measurement = bossPending.find((item) => item.id === id && item.day === base.today);
+    if (bossResultState.current.get(measurementKey(id)) === "closed") return;
+    const measurement = pendingToday.find((item) => item.id === id);
     const seconds = parseBossDuration(duration, measurement?.boss);
     if (!measurement || seconds === undefined) return;
     const target = manualBossTargets(measurement, targets).find((candidate) => candidate.todoId === todoId);
     if (!target || !attachMeasurement({ ...measurement, seconds }, target)) return;
     dismissMeasurement(id);
   };
+  const sharing = capture.status === "watching" || capture.status === "obscured";
+  const combat = capture.status === "watching" ? capture.encounter?.combatId : undefined;
+  const pinnedMenu = pip.mount && menu?.mount === pip.mount ? menu : undefined;
+  const subject = pinnedMenu && !pinnedMenu.subject ? undefined
+    : chooseOverlaySubject(pinnedMenu?.subject, combat, pendingToday.map(({ id }) => id));
+  const reviewing = subject?.kind === "result" ? pendingToday.find(({ id }) => id === subject.id) : undefined;
+  const manualTarget = matchingOverlayChoice(manualChoice, captureScope, capture.encounter?.id);
+  const recognizedBoss = reviewing ? reviewing.boss : capture.recognition?.boss;
+  const characterHint = recognizedCharacter(recognizedBoss,
+    reviewing ? reviewing.difficulty : capture.encounter?.difficulty, targets);
+  const eligible = (id: string) => canAttachBossMeasurement(getDraft(), base, id, stopwatchesRef.current.get(timerKey(id)));
+  const planned = pip.mount && !locked && captureScope
+    ? plannedOverlayTargets(storedPlan?.picks.map((pick) => pick.todo_id) ?? [], targets, eligible) : [];
+  const options = reviewing ? manualBossTargets(reviewing, planned)
+    : subject?.kind === "combat" ? planned.filter((target) => !characterHint || target.characterId === characterHint.characterId)
+      : [];
+  const difficulty = capture.encounter?.difficulty;
+  const automaticSelection = !reviewing && recognizedBoss && difficulty
+    ? automaticTarget(manualBossTargets({ boss: recognizedBoss, difficulty }, planned)) : undefined;
+  const displayedTarget = reviewing ? undefined : manualTarget ?? automaticSelection;
+  const selectOverlayTarget = (id: string) => {
+    if (!captureScope || locked || todaySeoul(new Date()) !== base.today || !eligible(id)) return;
+    const target = options.find((option) => option.todoId === id);
+    if (!target || !subject) return;
+    if (reviewing) assignMeasurement(reviewing.id, id, formatBossDuration(reviewing.seconds));
+    else if (capture.isCurrentCombat(subject.id)) changeOverlayChoice({ scope: captureScope, encounterId: subject.id, target });
+  };
+  const overlay = pip.mount && captureScope ? createPortal(
+    <CaptureOverlay
+      character={displayedTarget?.character ?? characterHint?.character}
+      bossTitle={displayedTarget?.title ?? (recognizedBoss && BOSS_NAMES[recognizedBoss])}
+      state={!sharing ? "off" : reviewing ? "review" : capture.status === "obscured" ? "unknown"
+        : capture.recognition?.phase === "waiting" || !capture.recognition ? "idle" : capture.recognition.phase}
+      manual={!reviewing && !!manualTarget}
+      canStop={sharing || capture.status === "connecting"}
+      options={options.map(({ todoId, title, character }) => ({ id: todoId, title, character }))}
+      selectedId={displayedTarget?.todoId}
+      pendingText={reviewing ? `${formatBossDuration(reviewing.seconds)} · ${reviewing.estimated ? "추정" : "확인 필요"}` : undefined}
+      onSelect={selectOverlayTarget}
+      onAuto={() => changeOverlayChoice()}
+      onStop={() => { capture.stop(); changeOverlayChoice(); }}
+      onExpandedChange={(expanded) => {
+        pip.resize(expanded);
+        setMenu(expanded && pip.mount ? { mount: pip.mount, subject } : undefined);
+        if (expanded && reviewing && options.length) interactWithMeasurement(reviewing.id);
+      }}
+    />, pip.mount) : null;
   const autoBoss = {
     ...capture,
-    pending: bossPending.filter((item) => item.day === base.today).map((item) => ({
+    manualTitle: manualTarget?.title,
+    overlay: pip.supported && captureScope && (sharing || pip.mount || pip.opening)
+      ? { open: pip.open, active: !!pip.mount, opening: pip.opening, error: pip.error } : undefined,
+    pending: pendingToday.map((item) => ({
       id: item.id, boss: item.boss, seconds: item.seconds, title: item.boss && BOSS_NAMES[item.boss], estimated: item.estimated,
       options: manualBossTargets(item, targets).filter((target) => !locked
         && canAttachBossMeasurement(draft, base, target.todoId, stopwatches.get(timerKey(target.todoId)))),
@@ -328,6 +413,7 @@ export function HomeScreen({ owner, week, reg, catalog, icons, jobs, edit: editP
 
   return (
     <JobsContext.Provider value={jobs}>
+    {overlay}
     <Shell wide mode={mode} onMode={go} retro={{ dot: !!bell?.undecided, onOpen: openRetro }} accountControl={<SignOutButton />}>
       {staleNote > 0 && (
         <p className="pd-banner" role="status">지난 날짜의 체크 {staleNote}개는 버렸습니다. <button type="button" className="pd-link2" onClick={() => setStaleNote(0)}>확인</button></p>
