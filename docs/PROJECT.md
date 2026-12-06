@@ -44,7 +44,7 @@ Non-goals (explicitly out of scope):
 - Every record belongs to one account; every read, update and delete is owner-scoped; rejected requests show 401, 403 or a 404 that hides existence; ADR 0014, plan 0004.
 - The task 6 data is moved into the owner's account; export of the owner's data; account deletion with the owner's data (to build).
 - Owner-only operation (the human's wish): allowlist `ALLOWED_EMAILS`, sign-up closed at the service, no CAPTCHA (T07-C01 forbids it on the submitted URLs); rate limits and DDoS: the platform's, plus a firewall rate limit if the plan allows.
-- A five-day real-use run with one rule change (plan 0005, parked) and the authentication write-up (`docs/SUBMISSION-T07.md`).
+- A five-day real-use run with one rule change ([plan 0005](plans/0005-five-day-run.md)) and the authentication write-up (`docs/SUBMISSION-T07.md`).
 
 ## Constraints
 
