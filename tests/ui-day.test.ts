@@ -356,7 +356,7 @@ describe("the day panel on the home", () => {
     expect(badgeFor("z", state)).toBeUndefined();
   });
 
-  it("renders home cells, a boss-only timer, and a safe snapshot for an unlinked pick", () => {
+  it("renders timers for picked timed items and a safe snapshot for an unlinked pick", () => {
     const boss = todo({ id: "boss", meso: 3_834_000_000, bossImageUrl: "/boss.png", doping: "풀도핑", memo: "공략 메모", party_size: 3 });
     const mission = todo({ id: "hunt", title: "사냥", kind: "mission", target_count: 6, today_units: 3, expected_minutes: 60 });
     const w = week([boss, mission]);
@@ -387,8 +387,9 @@ describe("the day panel on the home", () => {
     expect(html).toContain("3인");
     expect(html).toContain("champion_blessing");
     expect(html).toContain("3/6");
-    expect(html.match(/class="pd-timer"/g)).toHaveLength(1);
+    expect(html.match(/class="pd-timer"/g)).toHaveLength(2);
     expect(html).toContain("하드 스우 타이머 시작");
+    expect(html).toContain("사냥 타이머 시작");
     expect(html).toContain("&lt;옛 기록&gt;");
     expect(html).toContain("원래 항목 없음");
     expect(html.indexOf("하드 스우 타이머 시작")).toBeLessThan(html.indexOf("&lt;옛 기록&gt;"));
