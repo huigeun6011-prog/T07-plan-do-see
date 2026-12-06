@@ -277,14 +277,14 @@ describe("daily plans", () => {
     const base = { period_kind: "weekly" as const, reward_meso: 0, party_size: 1, target_count: 1 };
     await createEntry(sql, OWNER_A, { ...base, character_id: ch.id, title: "First", clear_minutes: 10, doping: "풀도핑" });
     await createEntry(sql, OWNER_A, { ...base, character_id: ch.id, title: "Middle", clear_minutes: 5, doping: "base" });
-    await createEntry(sql, OWNER_A, { ...base, character_id: ch.id, title: "Last", clear_minutes: 12, doping: "콜렉터", target_count: 3 });
+    await createEntry(sql, OWNER_A, { ...base, character_id: ch.id, title: "Last", clear_minutes: 8, doping: "콜렉터", target_count: 3 });
     const weekly = await ensurePeriodPlan(sql, OWNER_A, "weekly", now);
     const todos = await listTodos(sql, OWNER_A, { planRootId: weekly.root_id }, now);
     const byTitle = Object.fromEntries(todos.map((todo) => [todo.title, todo.id]));
     const runs = [
       { todoId: byTitle.First, characterId: ch.id, unitMinutes: 10, units: 1, level: 3 },
       { todoId: byTitle.Middle, characterId: ch.id, unitMinutes: 5, units: 1, level: 1 },
-      { todoId: byTitle.Last, characterId: ch.id, unitMinutes: 12, units: 3, level: 2 },
+      { todoId: byTitle.Last, characterId: ch.id, unitMinutes: 8, units: 3, level: 2 },
     ].map((run) => ({ ...run, mesoPerUnit: 1, kind: "boss" as const, level: run.level as 1 | 2 | 3 }));
     const pins = { [byTitle.First]: "first" as const, [byTitle.Last]: "last" as const };
     const result = recommendWithMustDos(runs, [], 60, pins);
@@ -306,7 +306,7 @@ describe("daily plans", () => {
     expect(reopened.map((segment) => [segment.characterId, segment.startMinute, segment.minutes])).toEqual(
       result.plan.segments.map((segment) => [segment.characterId, segment.startMinute, segment.minutes]),
     );
-    expect(reopened[0].blocks[1]).toMatchObject({ level: 2, minutes: 36, capacityMinutes: 60 });
+    expect(reopened[0].blocks[1]).toMatchObject({ level: 2, minutes: 24, capacityMinutes: 29 });
     expect(remainingMustDos(stored.picks, runs)).toEqual(pins);
     await completeTodo(sql, OWNER_A, byTitle.First, now);
     const refreshed = (await getDayPlan(sql, OWNER_A, day))!;

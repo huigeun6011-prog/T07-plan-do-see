@@ -81,10 +81,10 @@ describe("recommendation packing and user order", () => {
   }));
   const chunks = (segments: Plan["segments"]) => segments.flatMap((segment) => segmentView(segment, items).cols.map((col) => col.minutes));
 
-  it("uses two full time groups for initial recommendations and preserves only their order on save", () => {
+  it("caps initial groups by boss count and preserves only their order on save", () => {
     const saved = snapshots(recommended);
     expect(recommended.minutes).toBe(60);
-    expect(chunks(recommended.segments)).toEqual([30, 30]);
+    expect(chunks(recommended.segments)).toEqual([30, 29, 1]);
     expect(saved.every((pick) => pick.block_no === null)).toBe(true);
     expect(saved.map((pick) => pick.planned_minutes).sort((a, b) => a - b)).toEqual([...durations].sort((a, b) => a - b));
     const restored = segmentsFromPicks(saved, () => 0);
@@ -94,6 +94,23 @@ describe("recommendation packing and user order", () => {
     const manual = arrange(runs, items);
     expect(chunks(manual.segments)).toEqual([60]);
     expect(planOrder(manual)).toEqual(runs.map((run) => run.todoId));
+  });
+
+  it("restores the recommended 29-minute capacity and keeps a saved 30-minute block intact", () => {
+    const plan = recommend([
+      { ...bossRun("counted", 9, 1), units: 2 },
+      bossRun("last", 11, 1),
+    ], items, 30);
+    const saved = snapshots(plan);
+    const [restored] = segmentsFromPicks(saved, () => 1);
+    expect(restored.blocks[0]).toMatchObject({ capacityMinutes: 29, fill: 1, blockCount: 1, underfilled: false });
+    expect(segmentView(restored, items).blocks).toEqual(segmentView(plan.segments[0], items).blocks);
+    expect(segmentView(restored, items).cols[0].label).toBe("29/29");
+
+    const previous = saved.map((pick) => pick.todo_id === "last" ? { ...pick, planned_minutes: 12 } : pick);
+    const [legacy] = segmentsFromPicks(previous, () => 0);
+    expect(legacy.blocks[0]).toMatchObject({ minutes: 30, capacityMinutes: 30, fill: 1, blockCount: 1 });
+    expect(planOrder({ ...plan, segments: [legacy] })).toEqual(planOrder(plan));
   });
 
   it("moves across recommendation and legacy free groups, respecting pins, completions and character rows", () => {
