@@ -7,9 +7,8 @@ import { dopingTag } from "../../lib/doping";
 import { badgeFor } from "../../lib/ui/day";
 import { formatBossDuration } from "../../lib/ui/auto-boss-measurement";
 import { setTodoProgress, type Baseline, type Draft, type TodoDraft } from "../../lib/ui/draft";
-import { cycleCount, unitsToSend } from "../../lib/ui/pizza";
 import { formatMinutes, hasAnyTodos, orderBySaved } from "../../lib/ui/week-ui";
-import { isLockedDone } from "../../lib/ui/week-draft";
+import { isLockedDone, todoClickProgress } from "../../lib/ui/week-draft";
 import { BossCell } from "../components/BossCell";
 import { CharacterFace } from "../components/CharacterFace";
 import { Section } from "../components/Shell";
@@ -59,7 +58,7 @@ export function WeekTile({ todo, monthly, owner, ctx, showPlannedUnits, inPlan }
   const label = [owner, todo.title, unit ? `${unit}분` : "", party ? `${party}인` : "", dopingTag(todo.kind === "boss" ? todo.doping : null), state, times ? `계획 ${times}회` : "", planDone && !done ? "계획 완료" : "", locked && !picking ? "이전 날 기록" : ""].filter(Boolean).join(", ");
   const click = () => {
     if (picking) { (inPlan || !pk!.tapList ? pk!.toggle : pk!.tapList)(todo); return; }
-    const progress = counter ? { units: unitsToSend(floor, cycleCount(floor, count, target)) } : { done: !done };
+    const progress = todoClickProgress(todo);
     const added = progress.done === true || (progress.units ?? 0) > todo.today_units;
     const timing = added ? ctx.finishTiming?.(todo.id) : undefined;
     ctx.setDraft((d) => setTodoProgress(d, ctx.base, todo.id, progress, timing));

@@ -1,7 +1,10 @@
 import { COMBAT_SECONDS, type Boss as PrototypeBoss } from "../../scripts/maple-boss-timer/boss-timer";
+import type { WeekTodo } from "../../db/week";
 import { difficultyBadge, displayName } from "./difficulty";
-import type { Stopwatch } from "./exec";
+import { setTodoProgress, type Baseline, type Draft } from "./draft";
+import { finishStopwatch, type Stopwatch } from "./exec";
 import { LUCID_MAX_SECONDS } from "./lucid-timer";
+import { todoClickProgress } from "./week-draft";
 
 export const BOSS_NAMES = {
   limbo: "림보",
@@ -78,5 +81,27 @@ export function measuredStopwatch(measurement: BossMeasurement): Stopwatch {
     startedAt: measurement.endedAt - elapsedMs,
     changedAt: measurement.endedAt,
     elapsedMs,
+  };
+}
+
+export function canAttachBossMeasurement(draft: Draft, base: Baseline, todoId: string, timer: Stopwatch | undefined) {
+  const saved = base.todos[todoId];
+  return !!saved && !saved.is_done && saved.minutes === null
+    && (saved.target_count === 1 || saved.today_units === 0)
+    && !draft.todos[todoId] && !timer;
+}
+
+export function stageBossMeasurement(
+  draft: Draft, base: Baseline,
+  todo: Pick<WeekTodo, "id" | "other_days_units">,
+  measurement: BossMeasurement, existingTimer: Stopwatch | undefined,
+) {
+  if (!canAttachBossMeasurement(draft, base, todo.id, existingTimer)) return undefined;
+  const progress = todoClickProgress({ ...base.todos[todo.id], other_days_units: todo.other_days_units });
+  const finished = finishStopwatch(measuredStopwatch(measurement), measurement.endedAt);
+  if (!finished) return undefined;
+  return {
+    timer: finished.timer,
+    draft: setTodoProgress(draft, base, todo.id, progress, finished.patch),
   };
 }
