@@ -149,7 +149,9 @@
 .selected { background: #373345; color: #d4c5ee; }
 .selected:hover { background: #413b50; }
 .optionCharacter { margin-left: 7px; color: #918d98; font-size: 10px; }
-.selectedMark { color: #bd9eea; font-size: 12px; }
+.selectedMark { display: inline-flex; flex: 0 0 auto; align-items: center; color: #bd9eea; font-size: 10px; }
+.selectedMark svg { width: 10px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+.pendingText { margin: -1px 2px 5px; overflow: hidden; color: #e0bb72; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .empty { padding: 9px 7px; color: #918d98; font-size: 11px; }
 .auto {
   display: flex;

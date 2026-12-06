@@ -7,6 +7,7 @@ export type CaptureOverlayOption = { id: string; title: string; character: strin
 export type CaptureOverlayProps = {
   character?: string;
   bossTitle?: string;
+  pendingText?: string;
   state: "idle" | "combat" | "reward" | "transition" | "review" | "unknown" | "off";
   manual: boolean;
   canStop: boolean;
@@ -23,7 +24,7 @@ const stateText: Record<CaptureOverlayProps["state"], string> = {
   review: "확인 필요", unknown: "미인식", off: "인식 꺼짐",
 };
 
-export function CaptureOverlay({ character, bossTitle, state, manual, canStop, options, selectedId, onSelect, onAuto, onStop, onExpandedChange }: CaptureOverlayProps) {
+export function CaptureOverlay({ character, bossTitle, pendingText, state, manual, canStop, options, selectedId, onSelect, onAuto, onStop, onExpandedChange }: CaptureOverlayProps) {
   const [expanded, setExpanded] = useState(false);
   const [menuPosition, setMenuPosition] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
   const [query, setQuery] = useState("");
@@ -89,10 +90,12 @@ export function CaptureOverlay({ character, bossTitle, state, manual, canStop, o
     {expanded && <div className={styles.menu} style={{ left: menuPosition.left, top: menuPosition.top, maxHeight: Math.max(40, (rootRef.current?.ownerDocument.defaultView?.innerHeight ?? 300) - menuPosition.top - 8) }}>
       <label className={styles.menuLabel} htmlFor={searchId}>보스 직접 지정</label>
       <input ref={searchRef} id={searchId} className={styles.search} type="search" placeholder="보스 검색..." value={query} onChange={(event) => setQuery(event.target.value)} />
+      {pendingText && <div className={styles.pendingText}>{pendingText}</div>}
       <div className={styles.list} role="listbox" aria-label="보스 선택">
         {filtered.map((option) => <button key={option.id} type="button" role="option" aria-selected={option.id === selectedId} className={`${styles.option} ${option.id === selectedId ? styles.selected : ""}`} onClick={() => select(option.id)}>
           <span>{option.title}<small className={styles.optionCharacter} aria-label={`캐릭터 ${option.character}`}>{option.character}</small></span>
-          {option.id === selectedId && <span className={styles.selectedMark} aria-label="선택됨">✓</span>}
+          {option.id === selectedId && !manual && <span className={styles.selectedMark}>✓ 자동 인식</span>}
+          {option.id === selectedId && manual && <span className={styles.selectedMark} role="img" aria-label="직접 지정"><svg viewBox="0 0 12 14" aria-hidden="true"><rect x="2" y="6" width="8" height="7" rx="1.4"/><path d="M4 6V4a2 2 0 0 1 4 0v2"/></svg></span>}
         </button>)}
         {!filtered.length && <div className={styles.empty}>검색 결과가 없어요</div>}
       </div>
