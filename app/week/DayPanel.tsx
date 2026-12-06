@@ -397,7 +397,9 @@ export function DayPanel({ planner: pl, data, loading, failed = false, onRetry =
       <>
         {cards}
         <div className="pd-dayact">
-          <button type="button" className="pd-ab pd-revisebtn" disabled={pl.hasDraft || pl.confirming || !!pl.pendingOrder} onClick={pl.startRevise}>계획 수정</button>
+          <button type="button" className="pd-ab" aria-label="계획 수정" title="계획 수정" disabled={pl.hasDraft || pl.confirming || !!pl.pendingOrder} onClick={pl.startRevise}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5v4h4M4.4 8.7a6 6 0 1 1-.1 3.1" /></svg>
+          </button>
           <button type="button" className="pd-ab" aria-label="계획 기록" title="계획 기록" aria-expanded={historyOpen} onClick={toggleHistory}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 10a6.5 6.5 0 102-4.6M3.5 3.5v3h3M10 6.5V10l2.5 1.5" /></svg>
           </button>
@@ -681,7 +683,7 @@ function TimerPill({ title, timer, plannedMinutes, canStart, onToggle, onReset }
   const status = { idle: "시작 전", running: "측정 중", late: "계획 시간 초과", paused: "일시정지", finished: "측정 완료", "finished-late": "측정 완료, 계획 시간 초과" }[tone];
   return (
     <div className="pd-timer" data-tone={tone} role="group" aria-label={`${title} 타이머, ${status}`}>
-      {finished ? <span className="pd-timerbtn pd-timervalue">{time}</span> :
+      {finished ? <span className="pd-timerbtn"><span className="pd-timervalue">{time}</span></span> :
         <button type="button" className="pd-timerbtn" aria-pressed={running} aria-label={`${title} 타이머 ${action}`} title={action} disabled={!running && !canStart} onClick={onToggle}>
           <span className="pd-timervalue">{time}</span>
         </button>}

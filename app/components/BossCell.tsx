@@ -96,9 +96,11 @@ export function BossCell({ title, label, kind, monthly, done, count, times, minu
   return note || clearTime ? (
     <span className="pd-cellwrap">
       {clearTime && <button type="button" className="pd-tm pd-cleartime"
+        data-revealed={showClearTime || undefined}
         aria-label={showClearTime ? `${title}, ${clearTime}, 예상 시간 보기` : `${title}, 실제 소요 시간 보기`}
         onClick={() => setShowClearTime(!showClearTime)}>
-        {clock}{showClearTime ? clearTime : minutes ? `${minutes}분` : null}
+        <span className="pd-clearplan">{minutes ? <>{clock}{minutes}분</> : null}</span>
+        <span className="pd-clearactual">{clearTime}</span>
       </button>}
       {cell}
       {note && <MemoMark memo={note} left={!!mark} />}
