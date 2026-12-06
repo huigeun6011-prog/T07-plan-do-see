@@ -25,6 +25,7 @@ This repository (`T07-plan-do-see`) is the task 6 diary extended for task 7. Tas
 
 ## Work in flight
 
+- The daily-plan stopwatch is available on confirmed timed mission picks. Mission cards reserve the same space as the two boss reward lines to align the stopwatches. A local fake boss and mission had matching stopwatch positions; starting the mission stopwatch and checking it stopped the timer and staged the change. The build and 74 focused tests passed. The change is included in the small-UI release.
 - The owner requested restoring pre-release second values. A fresh `/export` backup was saved locally before updating `t07-production`. Restored and verified only `actual_seconds` on 11 completed boss runs whose pre-release timestamp differences were whole seconds within the capture range and matched the saved rounded minutes. The old rows did not record measurement source. Four rows had fractional timestamp differences and 49 lacked both timestamps or one of them; their second fields were left empty. No application release was needed for this data correction.
 - The UI correction restores the previous 40 px plan edit icon and boss-card time styling. Hovering a completed weekly boss shows the saved `mm:ss` value in the same time line. A narrow capture header shows the phase and keeps the full status available to assistive technology. Compared against `574033e` with local fake data at 1200 px and 390 px; the build and 60 focused tests passed (one private fixture skipped). The change is ready for the small-UI release path.
 - The combined release (`0a656d4` on `main`) succeeded on Vercel. The owner confirmed downloading the pre-deployment export. The nullable `run_record.actual_seconds` integer column was added and verified on `t07-production`; the migration issued no data update.
@@ -89,4 +90,5 @@ This repository (`T07-plan-do-see`) is the task 6 diary extended for task 7. Tas
 - 2026-12-06: approved calibrating automatic boss matching and Lucid timing against the latest recording. Confirm a boss and its difficulty from visible game cues; leave ambiguous results for manual review. Will needs another recording.
 - 2026-12-06: requested a UI-only correction to restore the previous planner and boss-card visual design while retaining the new interactions and measurements.
 - 2026-12-06: requested only the saved `mm:ss` value when hovering a completed boss with a second-resolution record. Keep legacy minute-only records in minutes.
+- 2026-12-06: requested manual timing for all timed picks in the confirmed daily plan, with stopwatches aligned under boss and mission cards.
 - Task 6 decisions: `docs/history/decision-log-2026-11.md` and the archived status.
