@@ -16,6 +16,7 @@ Login, sessions, owner scoping, the claim of the task 6 data, owner-only access,
 
 ## Later
 
+- [ ] Floating capture overlay. Preserve the parked prototype branch for reference and local preview. Production integration is deferred.
 - [ ] Vercel firewall rate limit on `/api/auth/*` if the Hobby plan allows it (the human's OK first); custom SMTP for mail if the shared sender proves unreliable
 - [ ] Table-wide `LOCK TABLE entry` in the bulk registration becomes an owner-keyed advisory lock (availability only)
 - [ ] A browser-only trial mode on a separate address such as `/demo` (idea of the human, not for the task 7 submission: `/` must stay a login screen)
