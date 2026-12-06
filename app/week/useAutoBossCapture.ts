@@ -73,7 +73,7 @@ export function useAutoBossCapture(
     setStatus("connecting");
     setMessage(undefined);
     try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: "monitor" }, audio: false });
       if (active.current !== capture) {
         stream.getTracks().forEach((track) => track.stop());
         return;

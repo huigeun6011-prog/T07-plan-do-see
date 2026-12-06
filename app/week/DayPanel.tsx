@@ -534,11 +534,11 @@ function PlusIcon() {
 }
 
 const CAPTURE_STATUS = {
-  off: { action: "자동 측정 시작", detail: "자동 측정 꺼짐" },
+  off: { action: "전체 화면 공유", detail: "자동 측정 꺼짐" },
   connecting: { action: "자동 측정 연결 취소", detail: "화면 공유 연결 중" },
   watching: { action: "자동 측정 중지", detail: "자동 측정 중" },
   obscured: { action: "자동 측정 중지", detail: "화면 판독 대기 중" },
-  error: { action: "자동 측정 다시 시작", detail: "화면 공유 오류" },
+  error: { action: "전체 화면 공유", detail: "화면 공유 오류" },
 };
 
 const SCREEN_LABEL = { combat: "전투 중", reward: "보상방", transition: "전환 중", waiting: "인식 대기" };
