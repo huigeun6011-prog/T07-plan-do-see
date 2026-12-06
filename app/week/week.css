@@ -36,7 +36,8 @@
 .pd-tm { display: inline-flex; align-items: center; justify-content: center; gap: 3px; height: 16px; font-size: .72rem; color: var(--dim); white-space: nowrap; }
 .pd-tm svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .pd-cell[data-done="true"] .pd-tm { opacity: var(--done-dim); }
-.pd .pd-cleartime { position: absolute; z-index: 1; inset: 0 0 auto; width: 100%; height: 16px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--dim); opacity: var(--done-dim); cursor: pointer; }
+.pd .pd-cleartime { position: absolute; z-index: 1; inset: 0 0 auto; width: 100%; height: 16px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--dim); opacity: var(--done-dim); cursor: pointer; font-size: .72rem; }
+.pd .pd-clearplan { display: inline-flex; align-items: center; justify-content: center; gap: inherit; }
 .pd .pd-clearactual { display: none; }
 .pd :is(.pd-cellwrap:hover .pd-cleartime, .pd-cleartime:focus-visible, .pd-cleartime[data-revealed="true"]) .pd-clearplan { display: none; }
 .pd :is(.pd-cellwrap:hover .pd-cleartime, .pd-cleartime:focus-visible, .pd-cleartime[data-revealed="true"]) .pd-clearactual { display: inline; opacity: 1; }
@@ -418,7 +419,7 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 
 .pd-dayhead { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .pd-bosscapture { display: flex; align-items: center; gap: 4px; padding: 0 8px 0 0; }
-.pd-bossscreen { color: var(--dim); font-size: .72rem; line-height: 1.2; }
+.pd-bossscreen { color: var(--dim); font-size: .72rem; line-height: 1.2; white-space: nowrap; }
 .pd .pd-capturebtn, .pd .pd-bosspendingbtn { min-width: 40px; height: 36px; background: var(--card); }
 .pd .pd-capturebtn[data-capture="watching"] { background: color-mix(in srgb, var(--done) 28%, var(--card)); border-color: color-mix(in srgb, var(--done) 55%, var(--line)); }
 .pd .pd-capturebtn[data-capture="connecting"], .pd .pd-capturebtn[data-capture="obscured"] { background: color-mix(in srgb, var(--doneM) 26%, var(--card)); }
@@ -428,6 +429,7 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd .pd-bosspendingbtn[aria-expanded="true"] { background: var(--line); }
 .pd-bosscapture button:focus-visible, .pd-bosspending :is(button, input, select):focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .pd-dayvisuallyhidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 560px) { .pd-bossscreen .pd-bossname { display: none; } }
 .pd-bosspending { min-width: 0; margin: 2px 14px 10px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--card); }
 .pd-bosspending ul { list-style: none; padding: 0; margin: 0; }
 .pd-bosspending li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 5px 0; }

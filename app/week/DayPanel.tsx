@@ -567,8 +567,8 @@ function AutoBossButtons({ autoBoss, pendingOpen, onTogglePending }: {
           {autoBoss.status === "error" && <path d="M10 6.4v2.9M10 11.3v.01" />}
         </svg>
       </button>
-      <span className={sharing ? "pd-bossscreen" : "pd-dayvisuallyhidden"} role="status" id="pd-bosscapturestatus">
-        {sharing ? <>{visible}{autoBoss.message && <span className="pd-dayvisuallyhidden">. {autoBoss.message}</span>}</> : announcement}
+      <span className={sharing ? "pd-bossscreen" : "pd-dayvisuallyhidden"} role="status" id="pd-bosscapturestatus" aria-label={announcement}>
+        {sharing ? <><span className="pd-bossname">{recognition?.boss ? `${BOSS_NAMES[recognition.boss]} · ` : ""}</span><span>{screen}</span>{autoBoss.message && <span className="pd-dayvisuallyhidden">. {autoBoss.message}</span>}</> : announcement}
       </span>
       {autoBoss.pending.length > 0 && (
         <button type="button" className="pd-ab pd-bosspendingbtn" aria-expanded={pendingOpen} aria-controls="pd-bosspending"
