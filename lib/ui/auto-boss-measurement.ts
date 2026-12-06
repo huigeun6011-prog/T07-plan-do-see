@@ -17,6 +17,7 @@ export const BOSS_NAMES = {
   darknell: "듄켈",
   gloom: "더스크",
   lucid: "루시드",
+  will: "윌",
   kalos: "감시자 칼로스",
   adversary: "최초의 대적자",
 } satisfies Record<PrototypeBoss, string> & Record<string, string>;

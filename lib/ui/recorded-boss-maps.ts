@@ -2,7 +2,8 @@ import { matchesLabel, REGIONS, type Pixels, type Shape } from "../../scripts/ma
 import type { Boss, BossDifficulty } from "./auto-boss-measurement";
 import masks from "./recorded-boss-masks.json";
 
-type Stage = "combat" | "reward" | "lucid-opening" | "lucid-tower" | "same-map";
+type Stage = "combat" | "reward" | "lucid-opening" | "lucid-tower" | "same-map"
+  | "will-one" | "will-two" | "will-three";
 type PackedShape = [x: number, y: number, columns: number, data: string];
 type MapMask = {
   boss: Boss;

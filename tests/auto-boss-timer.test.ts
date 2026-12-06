@@ -40,6 +40,82 @@ function lucidTower(tracker: BossScreenTracker, second: number, remaining: numbe
   return tracker.observe({ time: t(second), remaining, rewardBoss: "lucid", difficulty: "H" });
 }
 
+type CaptureSample = Parameters<BossScreenTracker["observe"]>[0];
+const willCombat = (second: number, remaining: number, willPhase: 1 | 2 | 3): CaptureSample =>
+  ({ time: t(second), remaining, combatBoss: "will", difficulty: "H", willPhase });
+const willReward = (second: number, remaining: number): CaptureSample =>
+  ({ time: t(second), remaining, rewardBoss: "will", difficulty: "H" });
+const willCountdown = (phase: 1 | 2 | 3, ...times: number[]) =>
+  times.map((second) => willCombat(second, 1200 - second, phase));
+const willCombatSamples = [
+  ...willCountdown(1, 4, 5, 20, 35, 50, 65, 80, 99),
+  willCombat(101, 4, 1), { time: t(107), remaining: null, blackout: true },
+  ...willCountdown(2, 110, 125, 140, 155, 170, 187), willCombat(188, 4, 2),
+  { time: t(194), remaining: null, blackout: true },
+  ...willCountdown(3, 198, 209), willCombat(210, 5, 3),
+];
+const willRewardSamples = [willReward(217, 293), willReward(218, 292), willReward(219, 291)];
+
+function captureMeasurements(samples: CaptureSample[]) {
+  const tracker = new BossScreenTracker();
+  return samples.flatMap((sample) => tracker.observe(sample).measurement ?? []);
+}
+
+describe("Hard Will capture", () => {
+  it("stages only the independently ticking reward clock as a clear for the hard catalog title", () => {
+    const tracker = new BossScreenTracker();
+    for (const sample of [...willCombatSamples, willRewardSamples[0]]) {
+      expect(tracker.observe(sample).measurement).toBeUndefined();
+    }
+    const measurement = tracker.observe(willRewardSamples[1]).measurement;
+    expect(measurement).toMatchObject({ boss: "will", difficulty: "H", endedAt: t(210), seconds: 210, estimated: false });
+    expect(tracker.observe(willRewardSamples[2]).measurement).toBeUndefined();
+    const hard = { ...adela, title: "하드 윌" };
+    const normal = { ...hoyoung, title: "노멀 윌" };
+    expect(bossTargets(measurement!, [hard, normal, adela])).toEqual([hard]);
+  });
+
+  it("rejects later starts, skipped or mismatched phases, unverified difficulty and practice", () => {
+    const missedPhase = willCombatSamples.filter((sample) => sample.willPhase !== 2);
+    const restartedClock = willCombatSamples.map((sample) =>
+      sample.willPhase === 2 && sample.remaining !== null && sample.remaining > 5
+        ? { ...sample, remaining: sample.remaining + 108 } : sample);
+    const unknownDifficulty = willCombatSamples.map((sample) =>
+      sample.willPhase === 2 ? { ...sample, difficulty: undefined, willPhase: undefined } : sample);
+    const practice = willCombatSamples.map((sample, i) => i === 0 ? { ...sample, practice: true } : sample);
+    for (const combat of [willCombatSamples.filter((sample) => sample.time >= t(110)),
+      willCombatSamples.filter((sample) => sample.time >= t(198)), missedPhase,
+      restartedClock, unknownDifficulty, practice]) {
+      expect(captureMeasurements([...combat, ...willRewardSamples])).toEqual([]);
+    }
+  });
+
+  it("rejects a missing exit countdown, the shared map alone and an intervening exit or other boss", () => {
+    const noPillar = willRewardSamples.map(({ time, remaining }) => ({
+      time, remaining, combatBoss: "will", difficulty: "H", willPhase: 3,
+    }) satisfies CaptureSample);
+    expect(captureMeasurements([...willCombatSamples.slice(0, -1), ...willRewardSamples])).toEqual([]);
+    expect(captureMeasurements([...willCombatSamples, ...noPillar])).toEqual([]);
+    for (const interrupted of [
+      { time: t(215), remaining: 599 },
+      { time: t(215), remaining: 1199, combatBoss: "limbo" } as const,
+    ]) {
+      expect(captureMeasurements([...willCombatSamples, interrupted, ...willRewardSamples])).toEqual([]);
+    }
+  });
+
+  it("requires consecutive fresh reward readings that backdate to the end of phase three", () => {
+    for (const rewardSamples of [
+      [willReward(217, 293), willReward(218, 293), willReward(219, 293)],
+      [willReward(217, 293), { time: t(218), remaining: null }, willReward(219, 291)],
+      [willReward(217, 300), willReward(218, 299)],
+      [willReward(240, 293), willReward(241, 292)],
+    ]) {
+      expect(captureMeasurements([...willCombatSamples, ...rewardSamples])).toEqual([]);
+    }
+  });
+});
+
 describe("daily plan auto stopwatch", () => {
   it("measures one Lucid clear through both five-second transitions and the decimal countdown", () => {
     const tracker = new BossScreenTracker();
