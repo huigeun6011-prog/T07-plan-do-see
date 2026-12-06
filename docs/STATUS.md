@@ -3,7 +3,7 @@
 > The first thing a new agent reads after `AGENTS.md`. Keep it short and true. Owned by the Orchestrator. The long task 6 status is archived in `docs/history/status-task6-and-early-task7-2026-12-04.md`.
 
 - **Phase:** ALEPH task 7 (accounts, sessions, access control) in progress. Task 6 is submitted and frozen.
-- **Last updated:** 2026-12-06 by Codex (Orchestrator).
+- **Last updated:** 2026-12-07 by Codex (Orchestrator).
 
 ## Summary
 
@@ -25,7 +25,7 @@ This repository (`T07-plan-do-see`) is the task 6 diary extended for task 7. Tas
 
 ## Work in flight
 
-- The December 5 diary activity was recorded as Day 1 in ALEPH on December 6. The measure is mean overtime per doping group in seconds. The only change after Day 2 is lowering the cap for groups of three or more bosses from 30 to 29 minutes. The portal is ready for Day 2. Use the [English recording handoff](plans/0005-five-day-run.md#handoff-for-the-remaining-entries).
+- The December 5 diary activity was recorded as Day 1 in ALEPH on December 6. The player reports that the Day 2 entry was submitted on December 7 using the draft in [the observation record](observations/five-day-observations-2026-12.md); it was not independently verified. Day 2 has one verified group with 0 seconds overtime and one incomplete group because Hard Seren was not defeated (the database has a completion flag for an unsuccessful attempt). Day 1 also had a planned Hard Seren that was not defeated and was omitted from its ALEPH text. For subsequent calculations, use the diary database timestamps and exclude incomplete planned groups; see [plan 0005](plans/0005-five-day-run.md). The cap change for Day 3 has not yet been applied in code; prepare a code-change proposal and wait for the player's approval.
 - Recent planning and capture features are deployed in `61cadb9`. See the [capture and planning history](history/capture-and-planning-2026-12.md) for earlier releases, calibration results, the seconds backfill and verification details.
 
 ## Parked follow-ups
@@ -91,7 +91,9 @@ This repository (`T07-plan-do-see`) is the task 6 diary extended for task 7. Tas
 - 2026-12-06: approved staging completion when a captured time is assigned, preferring the entire display in the browser picker, and using rounded run minutes for late stopwatch colors. Apply remains the write step.
 - 2026-12-06: approved Hard Will recognition and release with the capture follow-ups. The separately requested exact time was saved to the existing weekly clear.
 - 2026-12-06: confirmed the doping-group experiment. The Day 1 activity from December 5 was entered in ALEPH the next day using verified cases and the agreed overtime calculation.
-- 2026-12-06: requested English for subsequent five-day observation notes and ALEPH descriptions. Use the handoff and template in plan 0005.
+- 2026-12-06: initially requested English for subsequent five-day observation notes and ALEPH descriptions; corrected on 2026-12-07 to Korean to match the Day 1 ALEPH entry. Use the Korean handoff and template in plan 0005.
+- 2026-12-07: use database run timestamps for observation calculations when video timing is unavailable; exclude a whole planned group if any planned boss was not defeated, even when its run row is marked done. Day 2 Hard Seren was such an unsuccessful attempt, and the same planned-but-uncompleted case was omitted from Day 1's ALEPH text.
+- 2026-12-07: the player reports submitting the Day 2 ALEPH entry; the next step is to document the proposed code change for the Day 3 cap rule and get approval before implementation.
 - 2026-12-06: approved a floating four-part capture HUD for character, boss selection, recognition state and capture stop. Reuse the diary's client state and existing Apply flow. The design uses an original dark game HUD style.
 - 2026-12-06: parked the floating capture overlay after previewing the browser frame. Keep the prototype branch for reference and leave it outside the production diary.
 - Task 6 decisions: `docs/history/decision-log-2026-11.md` and the archived status.

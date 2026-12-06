@@ -15,7 +15,24 @@
 
 Total overtime is 112 seconds over 3 verified groups. Mean overtime is **37.3 seconds per group**. The original pre-departure multiboss groups were incomplete. A later plan revision was not used to relabel earlier play. Clears outside confirmed doping groups are not included.
 
+The day's full plan also included Hard Seren, which was not defeated. This planned-but-uncompleted case was omitted from the Day 1 ALEPH description. The diary later showed a Day 2 Hard Seren completion record, but the player confirmed that boss was not defeated on Day 2 either; treat that completion flag as an unsuccessful attempt for this observation.
+
 Video times are one-second frame offsets. These are group durations, which include time spent between the confirmed activation marker and the final clear. The diary's combat-only stopwatch values remain unchanged.
+
+## Day 2
+
+- Observed on 2026-12-06. The player reports submitting the Day 2 ALEPH entry on 2026-12-07 using the draft below; the submission screen was not independently rechecked.
+- The saved plan has two doping blocks. Block 1 was planned for 30 minutes: Normal Watcher Kalos (19), Hard Seren (10), and Hard Damien (1). Block 2 was Easy Bellona, planned for 18 minutes.
+- The player confirms Hard Seren was not defeated. Although the database has a 484-second run record marked done, this is an unsuccessful attempt. Block 1 is incomplete and excluded from the overtime calculation.
+- The completed Easy Bellona run is 913 seconds (15:13) against an 18-minute plan. Overtime is 0 seconds.
+- Verified groups: 1. Total overtime: 0 seconds. Mean: **0 seconds per group**. Incomplete groups: 1 (Hard Seren not defeated).
+- Day 1 also included a planned Hard Seren that was not defeated; the first ALEPH entry did not mention the missed plan item.
+
+### ALEPH Day 2 draft (Korean)
+
+```text
+관찰일 2026-12-06, 입력일 2026-12-07 (한국 시간). 질문: 보스 3마리 이상 도핑 묶음의 상한을 29분으로 낮추면 계획 대비 초과 시간이 줄어드는가? 2일차에는 보스 수와 관계없이 묶음당 최대 30분인 기존 규칙을 사용했다. 지표는 검증된 도핑 묶음당 평균 초과 시간(초)이다. 1일차에는 하드 선택받은 세렌을 계획했지만 처치하지 못했고, 당시 ALEPH 기록에 이 사실을 적지 못했다. 2일차에도 하드 선택받은 세렌을 계획했으나 처치하지 못했다. 다이어리에는 484초 완료 기록이 있으나 실제 처치가 아니므로, 노멀 감시자 칼로스·하드 선택받은 세렌·하드 데미안의 30분 묶음은 미완료로 보고 집계에서 제외했다. 검증된 묶음은 1개다. 이지 벨로나의 계획은 1080초, 기록 시간은 913초, 초과 시간은 0초다. 평균은 0초 / 1개 = 0초다. 제외한 묶음은 1개이며, 하드 선택받은 세렌을 처치하지 못했다.
+```
 
 ### ALEPH entry text
 

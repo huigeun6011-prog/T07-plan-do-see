@@ -15,7 +15,7 @@ The grading requirements are in [Task 7, card 5](../TASK-7.md). The live ALEPH T
 | Days 1 and 2 | Use the existing 30-minute cap regardless of boss count. |
 | Days 3 to 5 | Keep the 30-minute cap for one or two bosses. Use 29 minutes for three or more bosses. Change this cap only. |
 | Planned duration | Use the group duration agreed before departure. Multiply the agreed minutes by 60 for the calculation. Keep the relevant plan version if the plan changes later. |
-| Actual duration | Time from the doping activation through the last boss clear. In video, use the first one-second sample showing the chosen 30-minute buff activate or refresh. Use the same marker throughout. Include loading, moves and any time between bosses within the group. |
+| Actual duration | Use the diary database. For a complete group, subtract the first run's `started_at` from the last cleared run's `ended_at`, including time between runs. For a single-boss group, use that run's stored duration. If the player confirms a planned boss was not defeated, the group is incomplete even if the database has a completion flag; exclude the whole group and report why. |
 | Missing values | When a saved plan, activation or final clear cannot be verified, mark the group missing and report the excluded count. A group with no valid observations has no daily mean. |
 | Duplicates | Count an activation once. Confirm both endpoints and keep the final verified row if a local note was corrected. |
 | Outliers | Keep valid overruns. Document excluded practice runs, incomplete groups and rows with an unverified start or finish. |
@@ -31,19 +31,19 @@ The grading requirements are in [Task 7, card 5](../TASK-7.md). The live ALEPH T
 
 ## Handoff for the remaining entries
 
-Write both the private observation notes and the ALEPH description in **English** from Day 2 onward. The Day 1 private record already uses English. The Day 1 ALEPH description was entered in Korean.
+Write both the private observation notes and the ALEPH description in **Korean** from Day 2 onward. Day 1's ALEPH description was entered in Korean, and subsequent entries should use the same language.
 
-1. After the observed Seoul date has ended, take the group composition and planned minutes from the diary plan version saved before each group started. Read the actual start and final clear from the video or timed notes. For video, reuse the Day 1 marker: the recurring 30-minute buff icon with a red jagged top and a pale blue center appears or resets to about 29 minutes. The first sample showing the clear timer marks the end.
-2. Append de-identified evidence to [the repository observation record](../observations/five-day-observations-2026-12.md). Use the Day 1 columns for the plan confirmation time, planned duration, video start, final clear, actual duration and overtime. Note excluded groups and why they were excluded.
-3. In ALEPH, open Task 7 and expand `과정 기록 남기기`. Select the masked range containing the number of verified groups (Day 1 used `1-4` for three groups). Fill `개인정보를 제거한 로컬 원본 행 설명` with the English summary below. Keep the observed date and the ALEPH entry date explicit in Seoul time, and omit character and account identifiers. The form stores an identifier derived from the description, so retain the de-identified figures in the observation record.
-4. Use the button for the requested day and verify the new entry and its server date in the process list. After entering Day 2, write the separate rule-change entry in English once the cap has changed and before the first Day 3 group starts. Include the change time in Seoul, the reason, and references to the Day 1 and Day 2 entries.
+1. After the observed Seoul date has ended, take the group composition and planned minutes from the diary plan version saved before each group started. Calculate actual group duration from the database run timestamps as defined above. Check with the player whether every planned boss was defeated; a run record alone does not establish a successful clear when the player reports otherwise.
+2. Append de-identified evidence to [the repository observation record](../observations/five-day-observations-2026-12.md). Record the plan confirmation time, planned duration, first run start, last successful clear, calculated group duration and overtime. Note excluded groups and why they were excluded.
+3. In ALEPH, open Task 7 and expand `과정 기록 남기기`. Select the masked range containing the number of verified groups (Day 1 used `1-4` for three groups). Fill `개인정보를 제거한 로컬 원본 행 설명` with the Korean summary below. Keep the observed date and the ALEPH entry date explicit in Seoul time, and omit character and account identifiers. The form stores an identifier derived from the description, so retain the de-identified figures in the observation record.
+4. Use the button for the requested day and verify the new entry and its server date in the process list. After entering Day 2, write the separate rule-change entry in Korean once the cap has changed and before the first Day 3 group starts. Include the change time in Seoul, the reason, and references to the Day 1 and Day 2 entries.
 
 ```text
-Day [N]. Observed on [YYYY-MM-DD], entered on [YYYY-MM-DD] (Asia/Seoul).
-Planning rule: [cap by boss count]. Metric: mean overtime per verified doping
-group, in seconds. Overtime is max(0, actual seconds minus planned seconds).
-Verified groups: [count]. Planned / actual / overtime seconds: [one triple
-per group]. Total overtime: [sum] s. Mean: [sum] / [count] = [mean] s
-[use "unavailable" for the mean when no group could be verified].
-Excluded groups: [count and reasons].
+관찰일 [YYYY-MM-DD], 입력일 [YYYY-MM-DD] (한국 시간).
+계획 규칙: [보스 수별 상한]. 지표: 검증된 도핑 묶음당 평균 초과 시간(초).
+초과 시간은 max(0, 실제 시간(초) - 계획 시간(초))으로 계산한다.
+검증된 묶음: [개수]. 계획 / 실제 / 초과 시간(초): [묶음별 값].
+초과 시간 합계: [합계]초. 평균: [합계] / [개수] = [평균]초
+[검증된 묶음이 없으면 평균은 "산출 불가"로 기록].
+제외한 묶음: [개수와 사유].
 ```
