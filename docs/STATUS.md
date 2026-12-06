@@ -30,7 +30,7 @@ This repository (`T07-plan-do-see`) is the task 6 diary extended for task 7. Tas
 
 ## Parked follow-ups
 
-- Keep the floating capture overlay prototype on `feat/boss-capture-overlay` (`1acea53`) for reference and local preview. The production diary uses its existing capture controls. The user parked integration after seeing the browser-owned origin and close controls around the Document Picture-in-Picture window. The prototype build and full Neon suite passed (823 passed, 4 skipped). The ego-browser fixture verified the 244 × 38 content panel, state updates in both directions, Escape and the stop control. Live MapleStory capture and Firefox were outside that check.
+- Keep the floating capture overlay prototype on the separate `feat/boss-capture-overlay` branch (`1acea53`) for reference on other PCs. The production diary uses its existing capture controls. The user parked integration after seeing the browser-owned origin and close controls around the Document Picture-in-Picture window. The prototype build and full Neon suite passed (823 passed, 4 skipped). The ego-browser fixture verified the 244 × 38 content panel, state updates in both directions, Escape and the stop control. Live MapleStory capture and Firefox were outside that check.
 
 ## Next step
 

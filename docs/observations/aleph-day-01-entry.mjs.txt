@@ -1,0 +1,14 @@
+﻿const task = await taskSpace(0);
+const page = task.page("p1");
+const select = "loc=css:select[name=masked_aggregate]";
+const source = "loc=css:textarea[name=source_row_text]";
+await page.waitForSelector(select, { state: "visible", timeout: 7000 });
+await page.selectOption(select, { label: "1-4" });
+await page.fill(source, "관찰일 2026-12-05, 작성일 2026-12-06 (한국 시간). 질문: 보스 3마리 이상 도핑 묶음의 상한을 29분으로 낮추면 계획 대비 초과 시간이 줄어드는가? 1일차는 보스 수와 관계없이 최대 30분인 기존 규칙을 사용했다. 지표는 도핑 묶음당 평균 초과 시간(초)이다. 출발 전 확정한 계획 시간과 영상의 30분 버프 갱신부터 마지막 보스 처치까지의 실제 시간을 비교하고, 일찍 끝나면 0초로 기록한다. 검증된 3묶음의 계획은 각 900초, 실제는 1003초·909초·845초, 초과는 103초·9초·0초다. 합계 112초를 3으로 나눈 평균은 37.3초다. 계획한 구성을 끝까지 완료하지 않은 묶음은 집계에서 제외했다. 2일차까지 기존 규칙을 쓰고 3일차부터 보스 3마리 이상만 29분, 1~2마리는 30분을 유지한다.");
+await page.click("loc=role:button[name='1일차 기록 남기기']", {label: "Save Day One record"});
+try {
+  await page.waitForSelector("loc=role:button[name='2일차 기록 남기기']", {state:"visible",timeout:12000});
+} catch {}
+const snap = String(await page.snapshot({scope:"full_page"})).split("\n");
+const i=snap.findIndex(line=>line.includes("현재 과정 기록"));
+console.log(snap.slice(Math.max(i-11, 0), i+18).filter(s => !/[^\s]+@[^\s]+\.[^\s]+/.test(s)).join("\n"));
