@@ -29,6 +29,8 @@
 .pd-cell[data-day="today"][data-monthly="1"] .pd-chk { background: color-mix(in srgb, var(--doneM) var(--chk-today), var(--card)); color: var(--fg); }
 .pd-cell[data-done="true"] .pd-ico, .pd-cell[data-done="true"] .pd-info, .pd-cell[data-done="true"] .pd-party { opacity: var(--done-dim); }
 .pd-info { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .75rem; line-height: 16px; color: var(--dim); }
+/* A timed mission in the saved day plan reserves the two reward rows used by boss cells. */
+.pd-hrun:has(.pd-timer) .pd-cell[data-kind="mission"] .pd-info { min-height: 34px; }
 .pd-pr, .pd-cu span { display: inline-flex; align-items: center; gap: 2px; }
 .pd-pr, .pd-cu { min-height: 16px; } /* the meso and cube lines keep their space even when empty, so cells line up */
 .pd-info img { height: 16px; width: auto; display: block; }
