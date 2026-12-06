@@ -259,7 +259,8 @@ export function HomeScreen({ owner, week, reg, catalog, icons, jobs, edit: editP
     <CaptureOverlay
       character={displayedTarget?.character ?? characterHint?.character}
       bossTitle={displayedTarget?.title ?? (recognizedBoss && BOSS_NAMES[recognizedBoss])}
-      state={!sharing ? "off" : reviewing ? "review" : capture.status === "obscured" ? "unknown"
+      state={!sharing ? "off" : reviewing ? "review"
+        : capture.status === "obscured" || (capture.recognition?.phase === "combat" && !recognizedBoss && !manualTarget) ? "unknown"
         : capture.recognition?.phase === "waiting" || !capture.recognition ? "idle" : capture.recognition.phase}
       manual={!reviewing && !!manualTarget}
       canStop={sharing || capture.status === "connecting"}
