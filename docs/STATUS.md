@@ -25,6 +25,7 @@ This repository (`T07-plan-do-see`) is the task 6 diary extended for task 7. Tas
 
 ## Work in flight
 
+- The floating capture overlay is implemented on `feat/boss-capture-overlay` (`1acea53`), based on the published documentation commit `5329031`. The production build and full Neon test suite passed (823 passed, 4 skipped). An ego-browser fixture opened a native 244 × 38 content window and verified state updates in both directions, Escape in the child document and the stop control. Live MapleStory capture and Firefox behavior were not verified. The feature is ready for deployment approval.
 - The December 5 diary activity was recorded as Day 1 in ALEPH on December 6. The measure is mean overtime per doping group in seconds. The only change after Day 2 is lowering the cap for groups of three or more bosses from 30 to 29 minutes. The portal is ready for Day 2. Use the [English recording handoff](plans/0005-five-day-run.md#handoff-for-the-remaining-entries).
 - Recent planning and capture features are deployed in `61cadb9`. See the [capture and planning history](history/capture-and-planning-2026-12.md) for earlier releases, calibration results, the seconds backfill and verification details.
 
@@ -88,4 +89,5 @@ This repository (`T07-plan-do-see`) is the task 6 diary extended for task 7. Tas
 - 2026-12-06: approved Hard Will recognition and release with the capture follow-ups. The separately requested exact time was saved to the existing weekly clear.
 - 2026-12-06: confirmed the doping-group experiment. The Day 1 activity from December 5 was entered in ALEPH the next day using verified cases and the agreed overtime calculation.
 - 2026-12-06: requested English for subsequent five-day observation notes and ALEPH descriptions. Use the handoff and template in plan 0005.
+- 2026-12-06: approved a floating four-part capture HUD for character, boss selection, recognition state and capture stop. Reuse the diary's client state and existing Apply flow. The design uses an original dark game HUD style.
 - Task 6 decisions: `docs/history/decision-log-2026-11.md` and the archived status.
