@@ -56,7 +56,7 @@
 }
 
 .boss:hover, .boss:focus-visible { border-color: #a397c5; outline: none; }
-.boss.review, .boss.unknown, .boss.transition { border-color: #b5904b; color: #e5c77b; }
+.boss.needsReview { border-color: #b5904b; color: #e5c77b; }
 .bossName { min-width: 0; overflow: hidden; flex: 1; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .chevron { color: #aaa7b0; font-size: 15px; line-height: 1; }
 .lock { display: inline-flex; color: #c6a9e7; }
@@ -104,7 +104,8 @@
   box-sizing: border-box;
   width: 204px;
   max-height: min(340px, calc(100vh - 52px));
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   padding: 8px 7px 6px;
   border: 1px solid #48454e;
   border-radius: 9px;
@@ -169,6 +170,6 @@
 .auto:hover, .auto:focus-visible { color: #ddc8ff; outline: none; }
 
 @media (max-width: 320px) {
-  .root, .bar { width: min(244px, calc(100vw - 16px)); }
+  .root, .bar { width: min(244px, 100vw); }
   .menu { width: min(204px, calc(100vw - 16px)); }
 }
