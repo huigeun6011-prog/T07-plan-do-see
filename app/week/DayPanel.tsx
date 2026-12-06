@@ -364,7 +364,7 @@ export function DayPanel({ planner: pl, data, loading, failed = false, onRetry =
       return (
         <>
           <WeekTile todo={todo} monthly={monthly.has(id)} owner={owner} ctx={ctx} showPlannedUnits inPlan />
-          {showStored && pick && todo.kind === "boss" && <TimerPill title={todo.title} timer={timers.get(id)} plannedMinutes={pick.planned_minutes}
+          {showStored && pick && (todo.kind === "boss" || pick.planned_minutes > 0) && <TimerPill title={todo.title} timer={timers.get(id)} plannedMinutes={pick.planned_minutes}
             canStart={!pickDone(pick, todo) && !todo.is_done}
             onToggle={() => timers.toggle(id)} onReset={() => timers.reset(id)} />}
         </>
