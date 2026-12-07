@@ -12,6 +12,7 @@ export type BlockFill = {
 };
 export type BlockPick = BlockFill & { opener: UnitRun };
 export type RunOrder = ReadonlyMap<UnitRun, number>;
+type FreePick = PickedRuns & { cost: number };
 
 const emptyPick: PickedRuns = { runs: [], minutes: 0, meso: 0 };
 export const byOpener = (a: UnitRun, b: UnitRun) => b.level - a.level || b.unitMinutes - a.unitMinutes;
@@ -28,32 +29,36 @@ export function comparePicks(a: PickedRuns, b: PickedRuns, order: RunOrder): num
   return b.minutes - a.minutes || b.meso - a.meso || compareRunOrder(a.runs, b.runs, order);
 }
 
-function earlierMask(mask: number, other: number): boolean {
-  const different = mask ^ other;
-  return (mask & (different & -different)) !== 0;
-}
-
 function subsetChoices(
-  runs: readonly UnitRun[], budget: number, exact: boolean, order: RunOrder, useMeso = true,
-): PickedRuns[] {
-  if (!runs.length) return [emptyPick];
+  runs: readonly UnitRun[], budget: number, exact: boolean, order: RunOrder, alreadyFree: readonly UnitRun[],
+): FreePick[] {
+  if (!runs.length) return [];
+  const reserved = freeReserve(alreadyFree);
+  const reserveFor = (selected: readonly UnitRun[]) => freeReserve([...alreadyFree, ...selected]) - reserved;
+  const choices = new Map<number, FreePick>();
+  function keep(pick: FreePick) {
+    const previous = choices.get(pick.cost);
+    if (!previous || comparePicks(pick, previous, order) < 0) choices.set(pick.cost, pick);
+  }
+
   if (!exact) {
     const sorted = runs.slice().sort((a, b) => b.unitMinutes - a.unitMinutes ||
-      (useMeso ? b.mesoPerUnit - a.mesoPerUnit : 0) || order.get(a)! - order.get(b)!);
-    const choices = new Map<number, PickedRuns>([[0, emptyPick]]);
+      b.mesoPerUnit - a.mesoPerUnit || order.get(a)! - order.get(b)!);
     for (let limit = 0; limit <= budget; limit++) {
       let minutes = 0;
       let meso = 0;
       const selected = new Set<UnitRun>();
       for (const run of sorted) {
-        if (minutes + run.unitMinutes > limit) continue;
-        minutes += run.unitMinutes;
-        meso += useMeso ? run.mesoPerUnit : 0;
+        if (minutes + run.unitMinutes > limit + reserved) continue;
         selected.add(run);
+        if (minutes + run.unitMinutes + reserveFor([...selected]) > limit) {
+          selected.delete(run);
+          continue;
+        }
+        minutes += run.unitMinutes;
+        meso += run.mesoPerUnit;
       }
-      const pick = { minutes, meso, runs: runs.filter((run) => selected.has(run)) };
-      const previous = choices.get(minutes);
-      if (!previous || comparePicks(pick, previous, order) < 0) choices.set(minutes, pick);
+      keep({ minutes, meso, runs: runs.filter((run) => selected.has(run)), cost: minutes + reserveFor([...selected]) });
     }
     return [...choices.values()];
   }
@@ -61,23 +66,18 @@ function subsetChoices(
   const size = 1 << runs.length;
   const minutes = new Float64Array(size);
   const meso = new Float64Array(size);
-  const bestMaskAt = new Map<number, number>([[0, 0]]);
   for (let mask = 1; mask < size; mask++) {
     const bit = mask & -mask;
     const rest = mask ^ bit;
     const run = runs[31 - Math.clz32(bit)];
     minutes[mask] = minutes[rest] + run.unitMinutes;
-    if (minutes[mask] > budget) continue;
-    meso[mask] = meso[rest] + (useMeso ? run.mesoPerUnit : 0);
-    const other = bestMaskAt.get(minutes[mask]);
-    if (other === undefined || meso[mask] > meso[other] ||
-        (meso[mask] === meso[other] && earlierMask(mask, other))) {
-      bestMaskAt.set(minutes[mask], mask);
-    }
+    meso[mask] = meso[rest] + run.mesoPerUnit;
+    if (minutes[mask] > budget + reserved) continue;
+    const selected = runs.filter((_, index) => mask & (1 << index));
+    const cost = minutes[mask] + reserveFor(selected);
+    if (cost <= budget) keep({ runs: selected, minutes: minutes[mask], meso: meso[mask], cost });
   }
-  return [...bestMaskAt.values()].map((mask) => ({
-    minutes: minutes[mask], meso: meso[mask], runs: runs.filter((_, index) => mask & (1 << index)),
-  }));
+  return [...choices.values()];
 }
 
 function compareFills(a: BlockFill, b: BlockFill, order: RunOrder): number {
@@ -125,7 +125,8 @@ export function chooseBlockFill(
     for (const { pick: lowerPick, bosses: lowerBosses } of lower) {
       const fill = samePick.minutes + lowerPick.minutes;
       const filledCapacity = groupCap(bosses + sameBosses + lowerBosses, baseCapacity);
-      if (fill > slack || used + fill > filledCapacity) continue;
+      const extraReserve = groupReserve(bosses + sameBosses + lowerBosses) - groupReserve(bosses);
+      if (fill > slack || fill + extraReserve > budget || used + fill > filledCapacity) continue;
       const pick = { same: samePick, lower: lowerPick, filled: used + fill >= filledCapacity * MIN_BLOCK_FILL };
       if (requireMinimum && !pick.filled) continue;
       if ((requireMinimum && !best.filled) || compareFills(pick, best, order) < 0) best = pick;
@@ -135,19 +136,19 @@ export function chooseBlockFill(
 }
 
 export function chooseFree(
-  characters: CharacterRuns[], budget: number, entered: ReadonlySet<string>,
+  characters: (CharacterRuns & { alreadyFree: readonly UnitRun[] })[], budget: number, entered: ReadonlySet<string>,
   exact: ReadonlySet<string>, order: RunOrder,
 ): PickedRuns {
   // Index the frontier by budget cost, including switches, and score it by boss minutes.
   let byCost = new Map<number, PickedRuns>();
-  for (const { characterId, runs } of characters) {
-    const choices = subsetChoices(runs.filter((run) => !isHigh(run)), budget, exact.has(characterId), order);
+  for (const { characterId, runs, alreadyFree } of characters) {
+    const choices = subsetChoices(runs.filter((run) => !isHigh(run)), budget, exact.has(characterId), order, alreadyFree);
     const next = new Map(byCost);
     for (const [cost, previous] of [[0, emptyPick] as const, ...byCost]) {
       const switchCost = !entered.has(characterId) && (entered.size || previous.runs.length) ? SWITCH_MINUTES : 0;
       for (const choice of choices) {
         if (!choice.runs.length) continue;
-        const totalCost = cost + choice.minutes + switchCost;
+        const totalCost = cost + choice.cost + switchCost;
         if (totalCost > budget) continue;
         const pick = {
           runs: [...previous.runs, ...choice.runs], minutes: previous.minutes + choice.minutes, meso: previous.meso + choice.meso,
@@ -223,4 +224,19 @@ export function fillFreeChunks(runs: UnitRun[]): UnitRun[][] {
 
 export function packingRuns(packing: Packing): UnitRun[] {
   return [...packing.blocks.flat(), ...packing.freeRuns];
+}
+
+export const groupReserve = (bossCount: number) => BLOCK_MINUTES - groupCap(bossCount);
+export const runGroupReserve = (runs: readonly UnitRun[]) => groupReserve(countBossUnits(runs));
+
+export function freeReserve(runs: readonly UnitRun[]): number {
+  const bosses = countBossUnits(runs);
+  if (bosses < MULTI_BOSS_BLOCK.MIN_BOSSES) return 0;
+  if (sumMinutes(runs) <= groupCap(bosses)) return groupReserve(bosses);
+  // Match the todo order used before finish() divides the free runs into chunks.
+  return fillFreeChunks(runs.slice().sort(byTodo)).reduce((sum, chunk) => sum + runGroupReserve(chunk), 0);
+}
+
+export function packingReserve({ blocks, freeRuns }: Packing): number {
+  return blocks.reduce((sum, block) => sum + runGroupReserve(block), freeReserve(freeRuns));
 }

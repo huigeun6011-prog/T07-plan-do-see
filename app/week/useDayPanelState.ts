@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DayPlanDetail, DayPlanPick } from "../../db/day-plan";
 import { arrange, arrangeWithMustDos, recommendWithMustDos, type Plan } from "../../lib/day-planner";
+import { recommendationBudgetUsed } from "../../lib/day-planner/recommend";
 import type { DopingItem } from "../../lib/doping-items";
 import { activePins, candidateCharacters, narrowByCharacter, runsForRecommendation, setPin as pinTo, tapListPin, type Pins } from "../../lib/ui/day-narrow";
 import { keepRecommendation, planAvailability, buildDayRuns, remainingMustDos, remainingRevisionPicks, keepRevisionOrder, pickDone, confirmPayload, cyclePick, picksFromPlan, planOrder, runsFromPicks, segmentsFromPicks, storedPickState, tapMeaning, type Picks, moveDaySegments, reorderedDayPicks, unitsDoneToday } from "../../lib/ui/day";
@@ -39,7 +40,7 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
   const [draftOrder, setDraftOrder] = useState<{ basis: Plan; plan: Plan }>();
   const [savedOrder, setSavedOrder] = useState<{ version: string; picks: DayPlanPick[] }>();
   const [confirming, setConfirming] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | { requiredMinutes: number } | null>(null);
   const inFlight = useRef(false); // a second click before the screen re-renders must not send a second request
 
   const pinnable = useMemo(() => new Set(runs.filter((r) => r.kind === "boss").map((r) => r.todoId)), [runs]);
@@ -53,7 +54,10 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
   // With pins the must-do planner runs; a budget that is too small leaves `need` and no plan.
   const { plan: basis, need, conflict } = useMemo<{ plan: Plan; need: number | null; conflict: boolean }>(() => {
     const kept = keepRecommendation(rec, picks, active);
-    if (kept) return { plan: kept, need: kept.minutes > minutes ? Math.ceil(kept.minutes) : null, conflict: false }; // minutes are only the budget
+    if (kept) {
+      const required = Math.ceil(recommendationBudgetUsed(kept));
+      return { plan: kept, need: required > minutes ? required : null, conflict: false };
+    }
     const chosen = runsFromPicks(runs, picks);
     if (!pinned) {
       const arranged = arrange(chosen, items);
@@ -117,12 +121,15 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
     }
   }
 
-  const setN = (n: number) => setMinutes(Math.min(MINUTES_MAX, Math.max(MINUTES_MIN, Math.round(n) || MINUTES_MIN)));
+  const setN = (n: number) => {
+    setMinutes(Math.min(MINUTES_MAX, Math.max(MINUTES_MIN, Math.round(n) || MINUTES_MIN)));
+    if (error && typeof error !== "string") setError(null);
+  };
   const recommendNow = () => {
     const r = recommendWithMustDos(runsForRecommendation(runs, only, active), items, minutes, active, monthly);
     if (!r.ok) {
       if ("pinConflict" in r) setError(PIN_CONFLICT);
-      else if ("requiredMinutes" in r) setError(`최소 ${r.requiredMinutes}분`);
+      else if ("requiredMinutes" in r) setError({ requiredMinutes: r.requiredMinutes });
       else { setPins(activePins(active, new Set(runs.map((x) => x.todoId).filter((id) => !r.unavailableTodoIds.includes(id))))); setError("고를 수 없는 항목이 있습니다"); }
       return;
     }
@@ -209,7 +216,8 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
     };
     return undefined;
   }
-  return { runs, monthly, todoById, names, items, stored, displayedPicks, pendingOrder, move, saveOrder, resetOrder: () => setSavedOrder(undefined), minutes, setN, rec, plan, need, conflict, showPlan, canSave, confirming, error, hasDraft, recommendNow, confirm, pickMode, characters, only, setOnly, pins: active, revising, startRevise, cancelRevise, clear, hasAnything };
+  const message = error && typeof error !== "string" ? `추천 최소 ${Math.ceil(error.requiredMinutes)}분` : error;
+  return { runs, monthly, todoById, names, items, stored, displayedPicks, pendingOrder, move, saveOrder, resetOrder: () => setSavedOrder(undefined), minutes, setN, rec, plan, need, conflict, showPlan, canSave, confirming, error: message, hasDraft, recommendNow, confirm, pickMode, characters, only, setOnly, pins: active, revising, startRevise, cancelRevise, clear, hasAnything };
 }
 export type DayPlanner = ReturnType<typeof useDayPlanner>;
 

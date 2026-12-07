@@ -1,7 +1,7 @@
 import type { DopingItem } from "../doping-items";
 import { DAY_PLAN } from "../limits";
 import { arrange, finish } from "./arrange";
-import { packingRuns, packOwn, type BlockFill } from "./packing";
+import { packingReserve, packingRuns, packOwn, type BlockFill } from "./packing";
 import { conflictingCharacters, FIRST, LAST, MIDDLE, MIDDLE_RANGE, mustDoRank, pinRangesConflict, rangesFor, type PinRange } from "./pin-ranges";
 import { batchRuns, compareRecommendations, fitBudget, limitRecommendedUnits, recommend, recommendPackings, runOrder, type Recommendation } from "./recommend";
 import { batchBoss, groupRuns } from "./runs";
@@ -81,13 +81,17 @@ function planWithMustDos(
   const ranges = rangesFor(fixed, mustDos);
   const characterIds = conflictingCharacters(ranges);
   if (characterIds.length) return { ok: false, pinConflict: { characterIds }, unavailableTodoIds: [] };
-  const requiredMinutes = fixed.reduce((sum, run) => sum + run.units * run.unitMinutes, 0) + (ranges.size - 1) * SWITCH_MINUTES;
+  const runMinutes = fixed.reduce((sum, run) => sum + run.units * run.unitMinutes, 0) + (ranges.size - 1) * SWITCH_MINUTES;
   const budget = fitBudget(minutes);
-  if (requiredMinutes > budget) return { ok: false, requiredMinutes };
+  if (runMinutes > budget && manual) return { ok: false, requiredMinutes: runMinutes };
 
   const characters = groupRuns(fixed);
   const pinned = new Map(characters.map(({ characterId, runs }) => [characterId, [FIRST, MIDDLE, LAST].map((rank) =>
     packOwn(runs.filter((run) => mustDoRank(mustDos[run.todoId]) === rank), !manual))]));
+  const requiredMinutes = manual ? runMinutes : runMinutes + [...pinned.values()].flat().reduce(
+    (reserve, packing) => reserve + packingReserve(packing), 0,
+  );
+  if (requiredMinutes > budget) return { ok: false, requiredMinutes };
   const recommendation = manual ? undefined : recommendOptional(eligibleOptional, ranges, budget - requiredMinutes, pinned);
   for (const [characterId, packing] of recommendation?.extra ?? []) {
     if (!ranges.has(characterId) && packingRuns(packing).length) characters.push({ characterId, runs: [] });

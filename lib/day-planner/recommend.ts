@@ -1,8 +1,8 @@
 import type { DopingItem } from "../doping-items";
 import { DAY_PLAN } from "../limits";
 import { finish } from "./arrange";
-import { blockFillMetrics, byTodo, isHigh, isOpener, sumMinutes } from "./metrics";
-import { byOpener, chooseBlockFill, chooseFree, compareBlocks, comparePicks, compareRunOrder, packingRuns, packOwn, type BlockFill, type BlockPick, type PickedRuns, type RunOrder } from "./packing";
+import { blockFillMetrics, byTodo, isHigh, isOpener, segmentParts, sumMinutes } from "./metrics";
+import { byOpener, chooseBlockFill, chooseFree, compareBlocks, comparePicks, compareRunOrder, freeReserve, packingReserve, packingRuns, packOwn, runGroupReserve, type BlockFill, type BlockPick, type PickedRuns, type RunOrder } from "./packing";
 import { groupRuns } from "./runs";
 import type { CharacterRuns, Packing, Plan, Run, UnitRun } from "./types";
 
@@ -17,6 +17,8 @@ export type Recommendation = {
 };
 
 export const fitBudget = (minutes: number) => Math.min(MAX_BUDGET_MINUTES, Math.max(0, Math.floor(minutes)));
+export const recommendationBudgetUsed = (plan: Plan) =>
+  plan.segments.flatMap(segmentParts).reduce((minutes, { runs }) => minutes + runGroupReserve(runs), plan.minutes);
 export const runOrder = (characters: CharacterRuns[]) => new Map(
   characters.flatMap(({ runs }) => runs).map((run, index) => [run, index]),
 );
@@ -74,8 +76,9 @@ export function recommendPackings(
       const fill = chooseBlockFill(block, [...runs], budget, order, false);
       if (!fill.same.runs.length && !fill.lower.runs.length) continue;
       pinnedFills.set(block, fill);
-      takeBlockRuns(runs, [...fill.same.runs, ...fill.lower.runs]);
-      budget -= fill.same.minutes + fill.lower.minutes;
+      const picked = [...fill.same.runs, ...fill.lower.runs];
+      takeBlockRuns(runs, picked);
+      budget -= fill.same.minutes + fill.lower.minutes + runGroupReserve([...block, ...picked]) - runGroupReserve(block);
     }
   }
   const openers = [...remaining.values()].flatMap(({ runs }) => [...runs].filter(isOpener)).sort(byOpener);
@@ -86,19 +89,23 @@ export function recommendPackings(
       const { characterId } = opener;
       const { runs, packing } = remaining.get(characterId)!;
       const available = budget - switchCost(characterId);
-      if (!runs.has(opener) || opener.unitMinutes > available) continue;
-      const fill = chooseBlockFill([opener], [...runs], available - opener.unitMinutes, order, true);
+      const openerCost = opener.unitMinutes + runGroupReserve([opener]);
+      if (!runs.has(opener) || openerCost > available) continue;
+      const fill = chooseBlockFill([opener], [...runs], available - openerCost, order, true);
       if (!fill.filled) continue;
       const picked = [opener, ...fill.same.runs, ...fill.lower.runs];
+      const reserved = packingReserve(batchSelectedBosses(packing));
       packing.blocks.push(batchRuns(picked, "mission"));
+      const packed = batchSelectedBosses(packing);
+      const cost = sumMinutes(picked) + packingReserve(packed) - reserved;
       // A counted todo must save at one position. Check that batching it keeps each new block qualified.
-      if (batchSelectedBosses(packing).blocks.some((block) => blockFillMetrics(block, sumMinutes(block)).underfilled)) {
+      if (cost > available || packed.blocks.some((block) => blockFillMetrics(block, sumMinutes(block)).underfilled)) {
         packing.blocks.pop();
         continue;
       }
       blocks.push({ opener, ...fill });
       takeBlockRuns(runs, picked);
-      budget -= opener.unitMinutes + fill.same.minutes + fill.lower.minutes + switchCost(characterId);
+      budget -= cost + switchCost(characterId);
       started.add(characterId);
       opened = true;
       break;
@@ -110,14 +117,16 @@ export function recommendPackings(
     const { runs, packing } = remaining.get(characterId)!;
     Object.assign(packing, batchSelectedBosses(packing));
     const inBlocks = new Set(packing.blocks.flat().filter((run) => run.kind !== "mission").map((run) => run.todoId));
-    return { characterId, runs: [...runs].filter((run) => !inBlocks.has(run.todoId)) };
+    return { characterId, runs: [...runs].filter((run) => !inBlocks.has(run.todoId)), alreadyFree: packing.freeRuns };
   }), budget, started, exact, order);
+  const reserveBeforeFree = packings.reduce((sum, packing) => sum + freeReserve(packing.freeRuns), 0);
   for (const run of free.runs) {
     const { characterId } = run;
     remaining.get(characterId)!.packing.freeRuns.push(run);
     budget -= run.unitMinutes + switchCost(characterId);
     started.add(characterId);
   }
+  budget -= packings.reduce((sum, packing) => sum + freeReserve(packing.freeRuns), 0) - reserveBeforeFree;
 
   const counters = characters.flatMap(({ runs }) => {
     const counts = new Map<string, number>();
@@ -127,10 +136,12 @@ export function recommendPackings(
   }).sort((a, b) => a.count - b.count);
   const missions: UnitRun[] = [];
   for (const { run } of counters) {
+    if (inBlockMissions.has(run.todoId)) continue;
     const { characterId } = run;
-    const cost = run.unitMinutes + switchCost(characterId);
-    if (inBlockMissions.has(run.todoId) || cost > budget) continue;
-    remaining.get(characterId)!.packing.freeRuns.push(run);
+    const { freeRuns } = remaining.get(characterId)!.packing;
+    const cost = run.unitMinutes + switchCost(characterId) + freeReserve([...freeRuns, run]) - freeReserve(freeRuns);
+    if (cost > budget) continue;
+    freeRuns.push(run);
     missions.push(run);
     budget -= cost;
     started.add(characterId);
