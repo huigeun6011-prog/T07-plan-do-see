@@ -16,7 +16,7 @@ import { remainingUnits } from "../../lib/week-logic";
 import { Spinner } from "../components/Spinner";
 import { stopwatchView, type Stopwatch } from "../../lib/ui/exec";
 import { BossCell } from "../components/BossCell";
-import { confirmDayPlanAction, loadDayPlanHistoryAction, reorderDayPlanAction, reviseDayPlanAction } from "./day-actions";
+import { apiRequest } from "../../lib/ui/api-client";
 import type { WeekData, WeekTodo } from "./types";
 import { WeekTile, type PickMode, type WeekTileContext } from "./WeekView";
 import { SortableRow, SortableTile } from "./SortableRow";
@@ -190,9 +190,9 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
     setConfirming(true);
     setError(null);
     try {
-      const result = await reorderDayPlanAction({
+      const result = await apiRequest<{ stored: DayPlanDetail; conflict: boolean }>("/api/day-plan/order", "PUT", {
         today: data.today, expectedVersionId: stored.plan.id, order: pendingOrder.map((pick) => pick.todo_id),
-      });
+      }, "서버에 연결하지 못했습니다");
       if (result.ok) {
         onStored(result.stored);
         setSavedOrder(undefined);
@@ -270,8 +270,12 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
     try {
       const payload = confirmPayload(plan, minutes, source, data?.today);
       const r = revising && stored
-        ? await reviseDayPlanAction({ ...payload, today: data?.today, expectedVersionId: stored.plan.id })
-        : await confirmDayPlanAction(payload);
+        ? await apiRequest<{ stored: DayPlanDetail; conflict: boolean }>("/api/day-plan", "PUT", {
+          ...payload, today: data?.today, expectedVersionId: stored.plan.id,
+        }, "서버에 연결하지 못했습니다")
+        : await apiRequest<{ stored: DayPlanDetail; alreadyConfirmed: boolean }>(
+          "/api/day-plan", "POST", payload, "서버에 연결하지 못했습니다",
+        );
       if (r.ok) {
         onStored(r.stored); // the screen shows the STORED plan (also after a conflict or an already confirmed plan)
         if (revising) { reset(); setRevising(false); }
@@ -328,7 +332,7 @@ export function DayPanel({ planner: pl, data, loading, failed = false, onRetry =
     const asked = storedId; // a reply for an older version must not fill a newer one
     setHistoryError(false);
     try {
-      const r = await loadDayPlanHistoryAction(data.today);
+      const r = await apiRequest<{ history: DayPlanDetail[] }>(`/api/day-plan/history?today=${encodeURIComponent(data.today)}`);
       if (currentId.current !== asked) return;
       if (r.ok) setHistory(r.history); else setHistoryError(true);
     } catch { if (currentId.current === asked) setHistoryError(true); } finally { if (currentId.current === asked) loadingHistory.current = false; }
