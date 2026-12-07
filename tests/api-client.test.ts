@@ -1,0 +1,45 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { apiRequest } from "../lib/ui/api-client";
+
+afterEach(() => vi.unstubAllGlobals());
+
+it("sends JSON for writes and returns the successful result", async () => {
+  const fetch = vi.fn().mockResolvedValue(Response.json({ ok: true, changed: 1 }));
+  vi.stubGlobal("fetch", fetch);
+  await expect(apiRequest<{ changed: number }>("/api/entries/order", "PUT", { ids: ["1"] }))
+    .resolves.toEqual({ ok: true, changed: 1 });
+  expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/entries/order", {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: '{"ids":["1"]}',
+  });
+});
+
+it.each([401, 403])("maps HTTP %d to the screen's sign-in failure", async (status) => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status })));
+  await expect(apiRequest("/api/characters")).resolves.toEqual({
+    ok: false, code: "unauthenticated", message: "로그인이 필요합니다.",
+  });
+});
+
+it("preserves validation and conflict details in screen failures", async () => {
+  const errors = [{ line: 2, field: "title", message: "Enter a title." }];
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(Response.json({ field: "text", message: "Enter a title.", errors }, { status: 400 }))
+    .mockResolvedValueOnce(Response.json({ field: "title", message: "Duplicate.", conflictingLines: [1] }, { status: 409 })));
+  await expect(apiRequest("/api/entry-lines/commit", "POST", {})).resolves.toMatchObject({
+    ok: false, field: "text", message: "Enter a title.", errors,
+  });
+  await expect(apiRequest("/api/entry-lines/commit", "POST", {})).resolves.toMatchObject({
+    ok: false, field: "title", message: "Duplicate.", conflictingLines: [1],
+  });
+});
+
+it("returns a generic failure for network errors and non-JSON responses", async () => {
+  vi.stubGlobal("fetch", vi.fn()
+    .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+    .mockResolvedValueOnce(new Response("Gateway timeout", { status: 504 })));
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await expect(apiRequest("/api/characters")).resolves.toEqual({
+      ok: false, message: "요청을 처리하지 못했습니다. 다시 시도하세요.",
+    });
+  }
+});

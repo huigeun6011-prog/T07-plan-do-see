@@ -1,0 +1,29 @@
+import type { RegistrationActionFailure, RegistrationActionResult } from "../../app/register/types";
+
+const failed: RegistrationActionFailure = { ok: false, message: "요청을 처리하지 못했습니다. 다시 시도하세요." };
+
+export async function apiRequest<T extends object>(
+  path: `/api/${string}`,
+  method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE" = "GET",
+  body?: object,
+): Promise<RegistrationActionResult<T>> {
+  try {
+    const response = await fetch(path, method === "GET" ? undefined : {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body ?? {}),
+    });
+    if (response.status === 401 || response.status === 403) {
+      return { ok: false, code: "unauthenticated", message: "로그인이 필요합니다." };
+    }
+    const result = await response.json();
+    if (response.ok && result?.ok === true) return result;
+    if (!response.ok && typeof result?.message === "string") {
+      const { field, message, errors, conflictingLines } = result;
+      return { ok: false, field, message, errors, conflictingLines };
+    }
+    return failed;
+  } catch {
+    return failed;
+  }
+}
