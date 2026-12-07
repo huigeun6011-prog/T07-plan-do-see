@@ -14,10 +14,24 @@ it("sends JSON for writes and returns the successful result", async () => {
   });
 });
 
-it.each([401, 403])("maps HTTP %d to the screen's sign-in failure", async (status) => {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status })));
+it.each([
+  new Response(null, { status: 401 }),
+  Response.json({ error: "forbidden" }, { status: 403 }),
+])("maps session failures to the screen's sign-in failure", async (response) => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
   await expect(apiRequest("/api/characters")).resolves.toEqual({
     ok: false, code: "unauthenticated", message: "로그인이 필요합니다.",
+  });
+});
+
+it.each([
+  Response.json({ error: "bad_origin" }, { status: 403 }),
+  new Response("Forbidden", { status: 403 }),
+  Response.json({ error: "unsupported_media_type" }, { status: 415 }),
+])("returns a generic request failure for non-session rejections", async (response) => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+  await expect(apiRequest("/api/changes", "POST", {}, "Network failure.")).resolves.toEqual({
+    ok: false, message: "요청을 처리하지 못했습니다. 다시 시도하세요.",
   });
 });
 

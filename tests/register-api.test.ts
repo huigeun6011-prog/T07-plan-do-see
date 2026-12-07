@@ -1,3 +1,4 @@
+import { NeonDbError } from "@neondatabase/serverless";
 import { beforeEach, expect, it, vi } from "vitest";
 import { revalidatePath } from "next/cache";
 import { GET as getCharacters, POST as addCharacter } from "../app/api/characters/route";
@@ -88,6 +89,20 @@ it("returns 400 with validation details and a generic 500 on unexpected errors",
   expect(revalidatePath).not.toHaveBeenCalled();
 });
 
+it("logs only the error name and SQLSTATE for a database 500", async () => {
+  const error = new NeonDbError("private database error");
+  error.code = "XX000";
+  error.internalQuery = "private SQL";
+  vi.mocked(entries.createEntry).mockRejectedValueOnce(error);
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await expectJson(await addEntry(request("POST", "/api/entries", input)), 500, { error: "internal_error" });
+    expect(log).toHaveBeenCalledExactlyOnceWith("NeonDbError", "XX000");
+  } finally {
+    log.mockRestore();
+  }
+});
+
 it("previews without connecting and rejects oversized or partially invalid pastes before SQL", async () => {
   const body = { text: "Valid / 2\nInvalid / zero", defaults };
   const preview = await previewLines(request("POST", "/api/entry-lines/preview", body));
@@ -152,8 +167,8 @@ it.each([
 });
 
 it.each([
-  [{}, 403, "forbidden"],
-  [{ origin: "https://other.example", "content-type": "application/json" }, 403, "forbidden"],
+  [{}, 403, "bad_origin"],
+  [{ origin: "https://other.example", "content-type": "application/json" }, 403, "bad_origin"],
   [{ origin, "content-type": "text/plain" }, 415, "unsupported_media_type"],
   [{ origin }, 415, "unsupported_media_type"],
 ] as const)("checks Origin and Content-Type on mutations (%j)", async (headers, status, error) => {
@@ -219,24 +234,21 @@ it("creates and removes entries and renames characters using the session owner",
   expect(vi.mocked(revalidatePath).mock.calls).toEqual([["/register"], ["/register"], ["/register"]]);
 });
 
-it("rejects a reorder with unavailable IDs before writing and revalidates only when order changes", async () => {
-  vi.mocked(characters.listCharacters).mockResolvedValue([character]);
-  vi.mocked(entries.listEntries).mockResolvedValue([entry]);
+it("passes the original ID list to the owner-scoped reorder and revalidates only when order changes", async () => {
   vi.mocked(register.reorderCharacters).mockResolvedValue(0);
-  vi.mocked(register.reorderEntries).mockResolvedValue(1);
+  vi.mocked(register.reorderEntries).mockResolvedValueOnce(0).mockResolvedValueOnce(1);
 
   const characterOrder = (ids: string[]) => orderCharacters(request("PUT", "/api/characters/order", { ids }));
   const entryOrder = (ids: string[]) => orderEntries(request("PUT", "/api/entries/order", { ids }));
-  expect((await characterOrder(["1", "2"])).status).toBe(404);
-  expect((await entryOrder(["2", "1"])).status).toBe(404);
-  expect((await entryOrder(["1", "1"])).status).toBe(400);
-  expect(register.reorderCharacters).not.toHaveBeenCalled();
-  expect(register.reorderEntries).not.toHaveBeenCalled();
-  await expectJson(await characterOrder(["1"]), 200, { ok: true, changed: 0 });
+  await expectJson(await characterOrder(["2"]), 200, { ok: true, changed: 0 });
+  await expectJson(await entryOrder(["2"]), 200, { ok: true, changed: 0 });
   expect(revalidatePath).not.toHaveBeenCalled();
   await expectJson(await entryOrder(["1"]), 200, { ok: true, changed: 1 });
-  expect(register.reorderCharacters).toHaveBeenCalledExactlyOnceWith(undefined, OWNER_A, ["1"]);
-  expect(register.reorderEntries).toHaveBeenCalledExactlyOnceWith(undefined, OWNER_A, ["1"]);
+  expect(register.reorderCharacters).toHaveBeenCalledExactlyOnceWith(undefined, OWNER_A, ["2"]);
+  expect(register.reorderEntries).toHaveBeenNthCalledWith(1, undefined, OWNER_A, ["2"]);
+  expect(register.reorderEntries).toHaveBeenNthCalledWith(2, undefined, OWNER_A, ["1"]);
+  expect(characters.listCharacters).not.toHaveBeenCalled();
+  expect(entries.listEntries).not.toHaveBeenCalled();
   expect(revalidatePath).toHaveBeenCalledExactlyOnceWith("/register");
 });
 

@@ -14,8 +14,15 @@ export async function apiRequest<T extends object>(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body ?? {}),
     });
-    if (response.status === 401 || response.status === 403) {
+    if (response.status === 401) {
       return { ok: false, code: "unauthenticated", message: "로그인이 필요합니다." };
+    }
+    if (response.status === 415) return failed;
+    if (response.status === 403) {
+      const result = await response.json().catch(() => null);
+      return result?.error === "forbidden"
+        ? { ok: false, code: "unauthenticated", message: "로그인이 필요합니다." }
+        : failed;
     }
     const result = await response.json();
     // A day-plan conflict returns the current stored plan for the screen to show.

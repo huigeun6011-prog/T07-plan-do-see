@@ -13,7 +13,7 @@ import { connectDatabase } from "../db/client";
 import { ensurePeriodPlan } from "../db/plans";
 import { createTodo } from "../db/todos";
 import { useTestDatabase } from "./helpers/db";
-import { OWNER_A, OWNER_B } from "./helpers/owners";
+import { OWNER_A, OWNER_B, ownerSnapshot } from "./helpers/owners";
 
 vi.mock("../app/auth/server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../app/auth/server")>()),
@@ -77,7 +77,7 @@ it("checks Origin and Content-Type before reading a plan mutation", async () => 
   vi.mocked(requireOwner).mockResolvedValue(OWNER_A);
   await expect(body(confirm(write("POST", "/api/day-plan", {}, {
     origin: "https://other.example", "content-type": "application/json",
-  })), 403)).resolves.toEqual({ error: "forbidden" });
+  })), 403)).resolves.toEqual({ error: "bad_origin" });
   await expect(body(reorder(write("PUT", "/api/day-plan/order", {}, {
     origin, "content-type": "text/plain",
   })), 415)).resolves.toEqual({ error: "unsupported_media_type" });
@@ -151,12 +151,14 @@ describe("day plan HTTP routes", () => {
     expect(revalidatePath).toHaveBeenLastCalledWith("/");
   }, 30_000);
 
-  it("does not accept a foreign pick or return a foreign day plan, even with owner hints", async () => {
+  it("rejects foreign picks and versions on confirm, revise and reorder without changing either account", async () => {
     const [own] = await makeTodos(OWNER_A, "Own task");
     const [foreign] = await makeTodos(OWNER_B, "Foreign task");
     vi.mocked(requireOwner).mockResolvedValue(OWNER_B);
     const other = await body(confirm(write("POST", "/api/day-plan", payload(foreign.id))));
     vi.mocked(requireOwner).mockResolvedValue(OWNER_A);
+    const otherBefore = await ownerSnapshot(sql, OWNER_B);
+    const beforeConfirm = await ownerSnapshot(sql, OWNER_A);
 
     const hinted = historyPath + "&ownerId=" + OWNER_B;
     const headers = { owner_id: OWNER_B };
@@ -165,14 +167,30 @@ describe("day plan HTTP routes", () => {
     for (const version of [foreignVersion, missing]) {
       await expect(body(revise(write("PUT", "/api/day-plan", { ...payload(own.id), expectedVersionId: version })), 404))
         .resolves.toEqual({ error: "not_found", field: "plan_id", message: "오늘 계획을 다시 열어 주세요." });
+      await expect(body(reorder(write("PUT", "/api/day-plan/order", {
+        today, expectedVersionId: version, order: [own.id],
+      })), 404)).resolves.toEqual({ error: "not_found", field: "plan_id", message: "오늘 계획을 다시 열어 주세요." });
     }
     const rejectedPick = (id: string) => body(confirm(write("POST", "/api/day-plan", {
       ...payload(id), ownerId: OWNER_B,
     }, { ...headers, origin, "content-type": "application/json" })), 400);
     expect(await rejectedPick(foreign.id)).toEqual(await rejectedPick(missing));
+    await expect(ownerSnapshot(sql, OWNER_A)).resolves.toEqual(beforeConfirm);
 
     const created = await body(confirm(write("POST", "/api/day-plan", { ...payload(own.id), owner: OWNER_B })));
     expect(created.stored.picks).toMatchObject([{ todo_id: own.id }]);
+    const beforeEdit = await ownerSnapshot(sql, OWNER_A);
+    const ownVersion = created.stored.plan.id;
+    for (const todoId of [foreign.id, missing]) {
+      await expect(body(revise(write("PUT", "/api/day-plan", {
+        ...payload(todoId), expectedVersionId: ownVersion, ownerId: OWNER_B,
+      })), 400)).resolves.toMatchObject({ field: "picks" });
+      await expect(body(reorder(write("PUT", "/api/day-plan/order", {
+        today, expectedVersionId: ownVersion, order: [todoId], ownerId: OWNER_B,
+      })), 400)).resolves.toMatchObject({ field: "picks" });
+    }
+    await expect(ownerSnapshot(sql, OWNER_A)).resolves.toEqual(beforeEdit);
+    await expect(ownerSnapshot(sql, OWNER_B)).resolves.toEqual(otherBefore);
     await expect(body(history(new Request(hinted, { headers })))).resolves.toEqual({ ok: true, history: [created.stored] });
     await expect(body(day(new Request(dayPath + "?owner_id=" + OWNER_B, { headers })))).resolves.toMatchObject({ stored: created.stored });
 

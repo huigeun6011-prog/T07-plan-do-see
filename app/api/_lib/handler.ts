@@ -1,3 +1,4 @@
+import { NeonDbError } from "@neondatabase/serverless";
 import { revalidatePath } from "next/cache";
 import type { OwnerId } from "../../../db/owner";
 import { ValidationError } from "../../../lib/validate";
@@ -9,7 +10,9 @@ export async function withOwner(
   try {
     const owner = await requireOwner();
     if (request.method !== "GET" && request.method !== "HEAD") {
-      if (request.headers.get("origin") !== new URL(request.url).origin) return forbiddenResponse();
+      if (request.headers.get("origin") !== new URL(request.url).origin) {
+        return json({ error: "bad_origin" }, { status: 403 });
+      }
       const contentType = request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
       if (contentType !== "application/json") return json({ error: "unsupported_media_type" }, { status: 415 });
     }
@@ -19,6 +22,12 @@ export async function withOwner(
     if (error instanceof ForbiddenError) return forbiddenResponse();
     if (error instanceof ValidationError) {
       return json({ field: error.field, message: error.message }, { status: 400 });
+    }
+    const name = error instanceof Error ? error.name : "UnknownError";
+    if (error instanceof NeonDbError && error.code && /^[A-Z0-9]{5}$/.test(error.code)) {
+      console.error(name, error.code);
+    } else {
+      console.error(name);
     }
     return json({ error: "internal_error" }, { status: 500 });
   }

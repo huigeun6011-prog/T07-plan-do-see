@@ -10,7 +10,7 @@ let itemsCache: DopingItem[] | null = null;
 
 function loadItems(): { items: DopingItem[] | null; itemsProblem: string | null } {
   try {
-    itemsCache ??= parseDopingItems(readFileSync(join(process.cwd(), "data", "doping-items.csv"), "utf8"));
+    itemsCache ??= parseDopingItems(readFileSync(join(/*turbopackIgnore: true*/ process.cwd(), "data", "doping-items.csv"), "utf8"));
     return { items: itemsCache, itemsProblem: null };
   } catch {
     return { items: null, itemsProblem: "도핑 표를 읽지 못했습니다" }; // retried on the next call

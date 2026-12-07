@@ -1,9 +1,11 @@
 import { AuthError, ForbiddenError, requireOwner } from "../app/auth/server";
-import { OWNER_A, OWNER_B } from "./helpers/owners";
+import { OWNER_A, OWNER_B, ownerSnapshot } from "./helpers/owners";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { revalidatePath } from "next/cache";
 import { POST as postChanges } from "../app/api/changes/route";
 import { PATCH as patchCharacter } from "../app/api/characters/[id]/route";
+import { PUT as orderCharacters } from "../app/api/characters/order/route";
+import { PUT as orderEntries } from "../app/api/entries/order/route";
 import { GET as getTodos } from "../app/api/todos/route";
 import { DELETE as removeTodo, GET as readTodo, PATCH as patchTodo } from "../app/api/todos/[id]/route";
 import { PUT as putCount } from "../app/api/todos/[id]/count/route";
@@ -11,8 +13,9 @@ import { PUT as putDone } from "../app/api/todos/[id]/done/route";
 import { PUT as putMinutes } from "../app/api/todos/[id]/minutes/route";
 import { GET as getWeek } from "../app/api/week/route";
 import type { Change } from "../lib/changes";
-import { createCharacter, getCharacter } from "../db/characters";
+import { createCharacter, getCharacter, setCharacterOrder } from "../db/characters";
 import { connectDatabase } from "../db/client";
+import { createEntry } from "../db/entries";
 import { ensureCurrentPlans } from "../db/plans";
 import { completeTodo, listRuns, setRunMinutes } from "../db/runs";
 import { createTodo, getTodo } from "../db/todos";
@@ -77,7 +80,7 @@ it.each([
 });
 
 it.each([
-  [{ origin: "https://other.example", "content-type": "application/json" }, 403, "forbidden"],
+  [{ origin: "https://other.example", "content-type": "application/json" }, 403, "bad_origin"],
   [{ origin, "content-type": "text/plain" }, 415, "unsupported_media_type"],
 ] as const)("rejects invalid mutation headers (%j)", async (headers, status, error) => {
   vi.clearAllMocks();
@@ -139,6 +142,24 @@ describe("week HTTP routes", () => {
       await expect(body(patchCharacter(req, context(character.id)), 400)).resolves.toMatchObject({ field: "body" });
     }
     await expect(getCharacter(sql, OWNER_A, character.id)).resolves.toEqual(character);
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("skips a foreign ID in either reorder without changing the other account", async () => {
+    const other = await createCharacter(sql, OWNER_B, "Foreign");
+    await setCharacterOrder(sql, OWNER_B, other.id, 3);
+    const entry = await createEntry(sql, OWNER_B, {
+      title: "Foreign task", period_kind: "weekly", clear_minutes: 10, reward_meso: 0, party_size: 1,
+      character_id: other.id, sort_order: 3,
+    });
+    const before = await ownerSnapshot(sql, OWNER_B);
+    await expect(body(orderCharacters(request("PUT", "/api/characters/order", { ids: [other.id] }))))
+      .resolves.toEqual({ ok: true, changed: 0 });
+    await expect(body(orderEntries(request("PUT", "/api/entries/order", { ids: [entry.root_id] }))))
+      .resolves.toEqual({ ok: true, changed: 0 });
+    await expect(body(orderEntries(request("PUT", "/api/entries/order", { ids: [entry.root_id, entry.root_id] })), 400))
+      .resolves.toMatchObject({ field: "root_id" });
+    await expect(ownerSnapshot(sql, OWNER_B)).resolves.toEqual(before);
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
