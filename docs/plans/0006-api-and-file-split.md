@@ -1,6 +1,6 @@
 # Plan 0006 — JSON API for all server calls, then split large files
 
-- **Status:** API chunks A, B, C done on branch `feat/json-api` (`5adce27`), reviewed once, not merged; file split still to do. Confirmed by the human 2026-12-07. Decision: ADR 0017.
+- **Status:** API chunks A, B, C merged to `main` (`149bc7e`) and deployed 2026-12-08; file split still to do. Decision: ADR 0017.
 - **Order:** API first (behavior change, full tests), file split after (structure only).
 
 ## Route map (one chunk each, same branch)
