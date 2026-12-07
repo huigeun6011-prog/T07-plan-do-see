@@ -290,7 +290,7 @@ it("lets a paid low boss fill a block but keeps counter units out of it and assi
     run("small", "a", 1, 4, 0, { units: 1, kind: "mission" }),
     run("zero-boss", "a", 1, 2, 0),
   ];
-  const plan = recommend(runs, [], 30);
+  const plan = recommend(runs, [], 31);
   expect(plan.segments[0].blocks[0].runs.map((entry) => entry.todoId)).toEqual(["high", "low", "zero-boss"]);
   expect(plan.segments[0].freeRuns.map((entry) => entry.todoId)).toEqual(["small"]);
   expect(plan).toMatchObject({ minutes: 30, meso: 101 });
@@ -598,7 +598,7 @@ it("keeps all first pins ahead of a filler when a pinned character has a block a
   const result = recommendWithMustDos([
     run("limbo", "a", 3, 20, 1, boss), run("a-free", "a", 1, 2, 1, boss),
     run("filler", "a", 3, 4, 1, boss), run("b-free", "b", 1, 4, 1, boss),
-  ], [], 30, { limbo: "first", "a-free": "first", "b-free": "first" });
+  ], [], 31, { limbo: "first", "a-free": "first", "b-free": "first" });
   if (!result.ok) throw new Error("Expected a recommendation");
   expect(picked(result.plan)).toEqual(["b-free", "a-free", "limbo", "filler"]);
   expect(result.plan).toMatchObject({ minutes: 30, warnings: [] });
@@ -609,7 +609,7 @@ it("finishes an exact 13-run character well under one second", () => {
     run(String(index).padStart(2, "0"), "a", index % 2 ? 3 : 2, 4, index + 1),
   );
   const start = performance.now();
-  const plan = recommend(runs, realItems, 52);
+  const plan = recommend(runs, realItems, 54);
   const elapsed = performance.now() - start;
   console.info("13-run exact recommendation and block ordering: " + elapsed.toFixed(1) + " ms");
   expect(elapsed).toBeLessThan(500);
@@ -641,6 +641,76 @@ it("orders blocks above the permutation cap by descending level", () => {
   const runs = Array.from({ length: DAY_PLAN.MAX_BLOCK_PERMUTATION_RUNS + 1 }, (_, index) =>
     run(String(index), "a", index < 3 ? 1 : index < 6 ? 2 : 3, 3, 1),
   );
-  const plan = recommend(runs, realItems, 24);
+  const plan = recommend(runs, realItems, 25);
   expect(plan.segments[0].blocks[0].runs.map((entry) => entry.level)).toEqual([3, 3, 2, 2, 2, 1, 1, 1]);
+});
+
+it.each([[29, 28], [30, 29], [54, 52], [60, 58], [90, 87]])(
+  "recommends %i minutes with a reserve in every three-or-more-boss free group, leaving %i minutes of runs",
+  (budget, expected) => {
+    const runs = Array.from({ length: 90 }, (_, i) => run(`boss-${i}`, "a", 1, 1, 1, { kind: "boss" }));
+    const plan = recommend(runs, realItems, budget);
+    const groups = segmentParts(plan.segments[0]);
+    expect(plan.minutes).toBe(expected);
+    expect(groups).toHaveLength(Math.ceil(budget / 30));
+    expect(groups.every(({ runs }) => runs.length >= 3 && runs.length <= 29)).toBe(true);
+  },
+);
+
+it.each([[3, 3], [2, 2], [2, 3], [1, 1]] as const)(
+  "does not fit all six bosses into a 30-minute budget with opener levels %i and %i",
+  (firstLevel, secondLevel) => {
+    const runs = [10, 14, 1, 1, 3, 1].map((minutes, i) =>
+      run(`b${i + 1}`, "a", [firstLevel, secondLevel][i] ?? 1, minutes, 1, { kind: "boss" }));
+    const plan = recommend(runs, realItems, 30);
+    expect(plan.minutes).toBe(29);
+    expect(picked(plan)).toHaveLength(5);
+    expect(arrange(runs, realItems).minutes).toBe(30);
+  },
+);
+
+it("charges only the three-boss block in a recommendation with a second, two-boss block", () => {
+  const runs = [
+    run("a", "first", 3, 17, 1), run("b", "first", 3, 13, 1),
+    run("c", "second", 3, 24, 1), run("d", "second", 1, 3, 1), run("e", "second", 1, 2, 1),
+  ];
+  const plan = recommend(runs, realItems, 60);
+  expect(plan.minutes).toBe(59);
+  expect(plan.segments.flatMap((segment) => segment.blocks.map((block) => block.minutes)).sort()).toEqual([29, 30]);
+  expect(recommend(runs.slice(0, 2), realItems, 30).minutes).toBe(30);
+});
+
+it("fills a two-boss block to 30 when the third item is a mission", () => {
+  const runs = [
+    run("a", "a", 3, 18, 1), run("b", "a", 3, 10, 1),
+    run("mission", "a", 3, 2, 0, { kind: "mission" }),
+  ];
+  const plan = recommend(runs, realItems, 30);
+  expect(plan.segments[0].blocks.map((block) => block.minutes)).toEqual([30]);
+  expect(picked(plan).sort()).toEqual(["a", "b", "mission"]);
+});
+
+it("keeps an equally long free choice with fewer bosses when the larger choice needs a reserve", () => {
+  const runs = [15, 14, 10, 10, 9].map((minutes, i) => run(`b${i}`, "a", 1, minutes, i, { kind: "boss" }));
+  const plan = recommend(runs, realItems, 29);
+  expect(plan.minutes).toBe(29);
+  expect(picked(plan)).toEqual(["b0", "b1"]);
+});
+
+it("includes the reserve in the minimum for fixed pins but leaves the manual minimum at their registered minutes", () => {
+  const runs = [18, 6, 5].map((minutes, i) => run(`b${i}`, "a", 3, minutes, 1, { kind: "boss" }));
+  const pins = { b0: "first", b1: "first", b2: "first" } as const;
+  expect(recommendWithMustDos(runs, realItems, 29, pins)).toEqual({ ok: false, requiredMinutes: 30 });
+  expect(recommendWithMustDos(runs, realItems, 30, pins)).toMatchObject({ ok: true, plan: { minutes: 29 } });
+  expect(arrangeWithMustDos(runs, [], realItems, 29, pins)).toMatchObject({ ok: true, plan: { minutes: 29 } });
+});
+
+it.each(["first", "last"] as const)("charges a reserve once when an optional boss joins a %s pinned block", (position) => {
+  const runs = [20, 6, 3, 1].map((minutes, i) => run(`b${i}`, "a", i < 2 ? 3 : 1, minutes, 1, { kind: "boss" }));
+  const pins = { b0: position, b1: position };
+  const result = recommendWithMustDos(runs, realItems, 30, pins);
+  if (!result.ok) throw new Error("Expected a recommendation");
+  expect(result.plan.minutes).toBe(29);
+  expect(result.plan.segments[0].blocks.map((block) => block.minutes)).toEqual([29]);
+  expect(picked(result.plan)).toEqual(position === "first" ? ["b0", "b1", "b2"] : ["b2", "b0", "b1"]);
 });

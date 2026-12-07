@@ -81,12 +81,13 @@ describe("recommendation packing and user order", () => {
 
   it("caps initial groups by boss count and preserves only their order on save", () => {
     const saved = snapshots(recommended);
-    expect(recommended.minutes).toBe(60);
-    expect(chunks(recommended.segments)).toEqual([30, 29, 1]);
+    expect(recommended.minutes).toBe(59);
+    expect(confirmPayload(recommended, 60, "recommended").budgetMinutes).toBe(60);
+    expect(chunks(recommended.segments)).toEqual([30, 29]);
     expect(saved.every((pick) => pick.block_no === null)).toBe(true);
-    expect(saved.map((pick) => pick.planned_minutes).sort((a, b) => a - b)).toEqual([...durations].sort((a, b) => a - b));
+    expect(saved.map((pick) => pick.planned_minutes).sort((a, b) => a - b)).toEqual([1, 1, 1, 8, 10, 18, 20]);
     const restored = segmentsFromPicks(saved, () => 0);
-    expect(chunks(restored)).toEqual([60]);
+    expect(chunks(restored)).toEqual([59]);
     expect(planOrder({ ...recommended, segments: restored })).toEqual(planOrder(recommended));
 
     const manual = arrange(runs, items);
