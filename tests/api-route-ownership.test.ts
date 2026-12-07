@@ -9,6 +9,26 @@ const routes = import.meta.glob(
 const helperPath = "../app/api/_lib/handler";
 const helpers = import.meta.glob("../app/api/_lib/handler.ts", { eager: true, query: "?raw", import: "default" }) as Record<string, string>;
 const methods = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
+const sources = import.meta.glob<string>(["../app/**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}", "../lib/**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}"], {
+  eager: true, query: "?raw", import: "default",
+});
+
+function hasServerDirective(node: ts.Node): boolean {
+  if (ts.isSourceFile(node) || ts.isBlock(node)) {
+    for (const statement of node.statements) {
+      if (!ts.isExpressionStatement(statement) || !ts.isStringLiteral(statement.expression)) break;
+      if (statement.expression.text === "use server") return true;
+    }
+  }
+  return ts.forEachChild(node, (child) => hasServerDirective(child) || undefined) ?? false;
+}
+
+it("has no Server Action directives in app or lib", () => {
+  const violations = Object.entries(sources).filter(([path, code]) =>
+    hasServerDirective(ts.createSourceFile(path, code, ts.ScriptTarget.Latest, true)),
+  ).map(([path]) => path);
+  expect(violations).toEqual([]);
+});
 
 function imports(file: ts.SourceFile, symbol: string, from: string) {
   return file.statements.some((statement) => {

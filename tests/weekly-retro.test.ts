@@ -1,7 +1,9 @@
 import { requireOwner } from "../app/auth/server";
-import { OWNER_A } from "./helpers/owners";
+import { OWNER_A, OWNER_B } from "./helpers/owners";
 import { describe, expect, it, vi } from "vitest";
-import { loadRetroBellAction, loadRetroOverlayAction } from "../app/week/retro-actions";
+import { GET as getBell } from "../app/api/retro/bell/route";
+import { GET as getOverlay } from "../app/api/retro/overlay/route";
+import { GET as getPending } from "../app/api/retro/pending/route";
 import { applyChanges } from "../db/changes";
 import { createCharacter } from "../db/characters";
 import { connectDatabase } from "../db/client";
@@ -30,6 +32,17 @@ const now = new Date("2026-12-02T13:30:00.000Z");
 const reset = new Date("2026-12-02T15:00:00.000Z");
 const runDate = todaySeoul(now);
 const success = { results: [{ index: 0, ok: true }] };
+const apiOrigin = "https://diary.example";
+
+async function routeBody(response: Promise<Response>, status = 200) {
+  const result = await response;
+  expect(result.status).toBe(status);
+  return result.json();
+}
+
+const loadRetroBell = () => routeBody(getBell(new Request(apiOrigin + "/api/retro/bell")));
+const loadRetroOverlay = (id?: string) =>
+  routeBody(getOverlay(new Request(apiOrigin + "/api/retro/overlay" + (id ? "?planId=" + id : ""))));
 
 describe("weekly retro", () => {
   const sql = useTestDatabase();
@@ -243,33 +256,76 @@ describe("weekly retro", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       vi.setSystemTime(reset);
-      await expect(loadRetroBellAction()).resolves.toEqual({ ok: true, bell: { planId: week.root_id, undecided: true } });
-      await expect(loadRetroOverlayAction()).resolves.toMatchObject({
+      await expect(loadRetroBell()).resolves.toEqual({ ok: true, bell: { planId: week.root_id, undecided: true } });
+      await expect(loadRetroOverlay()).resolves.toMatchObject({
         ok: true, retro: { plan: { root_id: week.root_id }, canDecide: true, decisionRows: [] },
       });
-      await expect(loadRetroOverlayAction(next.root_id)).resolves.toMatchObject({
+      await expect(loadRetroOverlay(next.root_id)).resolves.toMatchObject({
         ok: true, retro: { canDecide: false, decisionRows: [] },
       });
 
       vi.setSystemTime(nextReset);
-      await expect(loadRetroOverlayAction()).resolves.toMatchObject({
+      await expect(loadRetroOverlay()).resolves.toMatchObject({
         ok: true, retro: { plan: { root_id: next.root_id }, canDecide: true, decisionRows: [], neighbors: { prev: week.root_id } },
       });
-      await expect(loadRetroOverlayAction(week.root_id)).resolves.toMatchObject({
+      await expect(loadRetroOverlay(week.root_id)).resolves.toMatchObject({
         ok: true, retro: { plan: { root_id: week.root_id }, canDecide: true, decisionRows: [] },
       });
       await expect(skip(week.root_id)).resolves.toEqual(success);
-      await expect(loadRetroBellAction()).resolves.toEqual({ ok: true, bell: { planId: next.root_id, undecided: true } });
+      await expect(loadRetroBell()).resolves.toEqual({ ok: true, bell: { planId: next.root_id, undecided: true } });
       await expect(skip(next.root_id)).resolves.toEqual(success);
-      await expect(loadRetroOverlayAction()).resolves.toMatchObject({
+      await expect(loadRetroOverlay()).resolves.toMatchObject({
         ok: true, retro: { plan: { root_id: next.root_id }, canDecide: false, decision: { changes: [] } },
       });
-      await expect(loadRetroBellAction()).resolves.toEqual({ ok: true, bell: { planId: next.root_id, undecided: false } });
+      await expect(loadRetroBell()).resolves.toEqual({ ok: true, bell: { planId: next.root_id, undecided: false } });
     } finally {
       vi.useRealTimers();
       vi.mocked(connectDatabase).mockReset();
     }
   });
+
+  it("limits pending and overlay routes to the session owner's plans and hides foreign plan ids", async () => {
+    const { owner, week, caughtTodo } = await setup();
+    await completeTodo(sql, OWNER_A, caughtTodo.id, now, { actual_minutes: 12 });
+    const otherCharacter = await createCharacter(sql, OWNER_B, "Other hero");
+    await createEntry(sql, OWNER_B, {
+      title: "Other boss", period_kind: "weekly", clear_minutes: 10, reward_meso: 0,
+      party_size: 1, character_id: otherCharacter.id, tags: ["boss"],
+    }, now);
+    const other = await ensurePeriodPlan(sql, OWNER_B, "weekly", now);
+    const [otherTodo] = await listTodos(sql, OWNER_B, { planRootId: other.root_id }, now);
+    await completeTodo(sql, OWNER_B, otherTodo.id, now, { actual_minutes: 15 });
+
+    vi.mocked(connectDatabase).mockReturnValue(sql);
+    vi.mocked(requireOwner).mockResolvedValue(OWNER_A);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(reset);
+      const headers = { owner_id: OWNER_B };
+      const pending = () => routeBody(getPending(new Request(apiOrigin + "/api/retro/pending?ownerId=" + OWNER_B, { headers })));
+      await expect(pending()).resolves.toMatchObject({ retro: { planId: week.root_id, rows: [{ todoId: caughtTodo.id }] } });
+      await expect(loadRetroBell()).resolves.toEqual({ ok: true, bell: { planId: week.root_id, undecided: true } });
+      await expect(loadRetroOverlay()).resolves.toMatchObject({
+        retro: {
+          plan: { id: week.id }, neighbors: { prev: null, next: null },
+          groups: [{ characterId: owner.id }], decisionRows: [{ todoId: caughtTodo.id }],
+        },
+      });
+      const read = (id: string) => getOverlay(new Request(apiOrigin + "/api/retro/overlay?planId=" + id + "&owner=" + OWNER_B, { headers }));
+      const foreign = await read(other.root_id);
+      const missing = await read("9223372036854775807");
+      expect(foreign.status).toBe(404);
+      expect(missing.status).toBe(404);
+      expect(await foreign.text()).toBe(await missing.text());
+
+      vi.mocked(requireOwner).mockResolvedValue(OWNER_B);
+      await expect(pending()).resolves.toMatchObject({ retro: { planId: other.root_id, rows: [{ todoId: otherTodo.id }] } });
+      await expect(routeBody(read(other.root_id))).resolves.toMatchObject({ retro: { groups: [{ characterId: otherCharacter.id }] } });
+    } finally {
+      vi.useRealTimers();
+      vi.mocked(connectDatabase).mockReset();
+    }
+  }, 30_000);
 
   it("compares completed weekly and monthly rows, including a monthly counter finished across weeks", async () => {
     const owner = await createCharacter(sql, OWNER_A, "Hero");

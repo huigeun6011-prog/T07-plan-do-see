@@ -23,8 +23,6 @@ import { useAutoBossCapture } from "./useAutoBossCapture";
 import { Spinner } from "../components/Spinner";
 import { SignOutButton } from "../auth/SignOutButton";
 import { DayPanel, useDayPlanner, type DayLoad } from "./DayPanel";
-import { loadDayAction } from "./day-actions";
-import { loadRetroBellAction } from "./retro-actions";
 import { RetroOverlayView } from "./RetroOverlay";
 import type { RetroBell } from "../../lib/ui/retro";
 import { EditView } from "./EditView";
@@ -64,7 +62,7 @@ export function HomeScreen({ owner, week: initialWeek, reg: initialReg, catalog,
     if (bellFetched.current) return;
     bellFetched.current = true;
     const token = bellRequests.current.begin();
-    void loadRetroBellAction().then((r) => {
+    void apiRequest<{ bell: RetroBell | null }>("/api/retro/bell").then((r) => {
       if (r.ok && bellRequests.current.isCurrent(token)) setBell(r.bell);
     }).catch(() => {});
   }, []);
@@ -75,7 +73,7 @@ export function HomeScreen({ owner, week: initialWeek, reg: initialReg, catalog,
   const [dayLoading, setDayLoading] = useState(false);
   const [dayOpen, setDayOpen] = useState(dayProp && !editProp); // old `/?day=1` links open it expanded
   const dayFetched = useRef(false);
-  const fetchDay = () => loadDayAction().then((r) => {
+  const fetchDay = () => apiRequest<DayLoad>("/api/day").then((r) => {
     if (!r.ok) throw new Error("day lookup failed");
     setDayData({ items: r.items, itemsProblem: r.itemsProblem, stored: r.stored, today: r.today });
   });

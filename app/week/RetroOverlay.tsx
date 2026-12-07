@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { bossImageUrl } from "../../lib/boss-icons";
 import { difficultyKey } from "../../lib/ui/boss-cell";
 import { applyChanges } from "../../lib/ui/apply-client";
+import { apiRequest } from "../../lib/ui/api-client";
 import { nextFocusIndex } from "../../lib/ui/leave";
 import { koMessage } from "../../lib/ui/messages";
 import {
@@ -14,7 +15,6 @@ import { Pizza } from "../components/BossCell";
 import { CharacterFace } from "../components/CharacterFace";
 import { Spinner } from "../components/Spinner";
 import { Stepper } from "./EditView";
-import { loadRetroOverlayAction } from "./retro-actions";
 import { EDITOR_GAP, EDITOR_MARGIN, TAIL_INSET } from "../../lib/ui/editor-place";
 
 const FOCUSABLE = "button:not(:disabled), input:not(:disabled)";
@@ -192,12 +192,18 @@ export function RetroOverlayView({ icons, colors, locked, onClose, onLatest, onD
     if (hit) { setRetro(hit); setState("ready"); setDrill("all"); return true; }
     setState("loading");
     try {
-      const r = await loadRetroOverlayAction(id);
+      const path = id === undefined ? "/api/retro/overlay" : `/api/retro/overlay?planId=${encodeURIComponent(id)}` as const;
+      const r = await apiRequest<{ retro: RetroOverlay | null }>(path);
       if (mine !== token.current) return false;
       if (r.ok && id === undefined) {
         onLatest(r.retro ? { planId: r.retro.plan.root_id, undecided: !r.retro.decision } : null);
       }
-      if (!r.ok || !r.retro) { setState(r.ok ? "ready" : "error"); if (r.ok) setRetro(null); return false; }
+      if (!r.ok || !r.retro) {
+        const empty = r.ok || r.status === 404;
+        setState(empty ? "ready" : "error");
+        if (empty) setRetro(null);
+        return false;
+      }
       cache.current.set(r.retro.plan.root_id, r.retro);
       setRetro(r.retro);
       setState("ready");

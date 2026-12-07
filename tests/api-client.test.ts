@@ -34,6 +34,15 @@ it("preserves validation and conflict details in screen failures", async () => {
   });
 });
 
+it("exposes the current day plan on a recoverable conflict and distinguishes a missing retro", async () => {
+  const conflict = { ok: true, conflict: true, stored: { plan: { id: "2" }, picks: [] } };
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(Response.json(conflict, { status: 409 }))
+    .mockResolvedValueOnce(Response.json({ error: "not_found", field: "plan_id", message: "Missing plan." }, { status: 404 })));
+  await expect(apiRequest("/api/day-plan/order", "PUT", {})).resolves.toEqual(conflict);
+  await expect(apiRequest("/api/retro/overlay?planId=1")).resolves.toMatchObject({ ok: false, status: 404 });
+});
+
 it("returns a generic failure for network errors and non-JSON responses", async () => {
   vi.stubGlobal("fetch", vi.fn()
     .mockRejectedValueOnce(new TypeError("Failed to fetch"))

@@ -2,15 +2,13 @@ import type { Plan } from "../lib/day-planner";
 import type { Pins } from "../lib/ui/day-narrow";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { DayPanel, useDayPlanner, type DayLoad } from "../app/week/DayPanel";
 import type { DayPlan, DayPlanPick } from "../db/day-plan";
 import type { WeekData, WeekTodo } from "../db/week";
 import { arrange, arrangeWithMustDos, mustDoCandidates, recommend, recommendWithMustDos } from "../lib/day-planner";
 import type { DopingItem } from "../lib/doping-items";
 import { keepRecommendation, planAvailability, buildDayRuns, confirmPayload, cyclePick, moveDaySegments, pickSource, picksFromPlan, planOrder, reorderedDayPicks, runsFromPicks, segmentsFromPicks, segmentView, toConfirmInput } from "../lib/ui/day";
-
-vi.mock("../app/week/day-actions", () => ({ confirmDayPlanAction: vi.fn() }));
 
 const z = { gold: 0, silver: 0, bronze: 0 };
 const todo = (o: Partial<WeekTodo>): WeekTodo => ({

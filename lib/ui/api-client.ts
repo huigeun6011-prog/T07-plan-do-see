@@ -7,7 +7,7 @@ export async function apiRequest<T extends object>(
   method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE" = "GET",
   body?: object,
   networkFailureMessage = failed.message,
-): Promise<RegistrationActionResult<T>> {
+): Promise<RegistrationActionResult<T> & { status?: number }> {
   try {
     const response = await fetch(path, method === "GET" ? undefined : {
       method,
@@ -18,10 +18,11 @@ export async function apiRequest<T extends object>(
       return { ok: false, code: "unauthenticated", message: "로그인이 필요합니다." };
     }
     const result = await response.json();
-    if (response.ok && result?.ok === true) return result;
+    // A day-plan conflict returns the current stored plan for the screen to show.
+    if ((response.ok || response.status === 409) && result?.ok === true) return result;
     if (!response.ok && typeof result?.message === "string") {
       const { field, message, errors, conflictingLines } = result;
-      return { ok: false, field, message, errors, conflictingLines };
+      return { ok: false, status: response.status, field, message, errors, conflictingLines };
     }
     return failed;
   } catch {
