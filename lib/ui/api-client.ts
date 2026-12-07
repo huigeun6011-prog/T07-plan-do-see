@@ -6,6 +6,7 @@ export async function apiRequest<T extends object>(
   path: `/api/${string}`,
   method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE" = "GET",
   body?: object,
+  networkFailureMessage = failed.message,
 ): Promise<RegistrationActionResult<T>> {
   try {
     const response = await fetch(path, method === "GET" ? undefined : {
@@ -24,6 +25,6 @@ export async function apiRequest<T extends object>(
     }
     return failed;
   } catch {
-    return failed;
+    return { ok: false, message: networkFailureMessage };
   }
 }

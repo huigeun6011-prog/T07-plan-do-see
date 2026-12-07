@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CatalogRow } from "../../lib/catalog";
 import { applyChanges } from "../../lib/ui/apply-client";
+import { apiRequest } from "../../lib/ui/api-client";
 import { afterApply, changeCount, dropStaleTodos, emptyDraft, normalizeDraft, toChanges, type Draft, type Keyed } from "../../lib/ui/draft";
 import { createRequestTokens } from "../../lib/ui/request-token";
 import { canApply, discardScope, leaveAfter, leaveCount, nextFocusIndex, shouldAskLeave, type LeaveChoice } from "../../lib/ui/leave";
@@ -34,8 +35,22 @@ import type { WeekData } from "./types";
 const TOAST_MS = 3000;
 
 // One screen, two modes. Nothing is sent until `반영`; every change waits in the draft.
-export function HomeScreen({ owner, week, reg, catalog, icons, jobs, edit: editProp, day: dayProp = false }: { owner: string; week: WeekData; reg: RegistrationData; catalog: CatalogRow[]; icons: Record<string, string>; jobs: JobRow[]; edit: boolean; day?: boolean }) {
+export function HomeScreen({ owner, week: initialWeek, reg: initialReg, catalog, icons, jobs, edit: editProp, day: dayProp = false }: { owner: string; week: WeekData; reg: RegistrationData; catalog: CatalogRow[]; icons: Record<string, string>; jobs: JobRow[]; edit: boolean; day?: boolean }) {
   const router = useRouter();
+  const [refreshed, setRefreshed] = useState<{ initialWeek: WeekData; week: WeekData; reg: RegistrationData } | null>(null);
+  const { week, reg } = refreshed?.initialWeek === initialWeek ? refreshed : { week: initialWeek, reg: initialReg };
+  const weekRequests = useRef(createRequestTokens()).current;
+  useEffect(() => () => weekRequests.cancel(), [initialWeek, weekRequests]);
+  const refreshWeek = async () => {
+    const token = weekRequests.begin();
+    const result = await apiRequest<{ owner: string; data: WeekData; reg: RegistrationData }>("/api/week");
+    if (!weekRequests.isCurrent(token)) return;
+    if (result.ok && result.owner === owner) {
+      setRefreshed({ initialWeek, week: result.data, reg: result.reg });
+    } else {
+      router.refresh();
+    }
+  };
   // The mode is client state: the URL only gives its first value (and follows back/forward).
   const [mode, setMode] = useState<Mode>(editProp ? "edit" : "view");
   const edit = mode === "edit";
@@ -86,7 +101,7 @@ export function HomeScreen({ owner, week, reg, catalog, icons, jobs, edit: editP
     if (!url) return;
     window.history.pushState(null, "", url);
     setMode(next);
-    if (shouldRefreshOnSwitch(mode, next)) router.refresh(); // background: the screen has already switched
+    if (shouldRefreshOnSwitch(mode, next)) void refreshWeek(); // background: the screen has already switched
   };
   const { draft, setDraft, restored, getDraft } = useDraft(owner);
   // The baseline also knows today's stored plan and its saved reasons (for the `pick.miss` changes).
@@ -248,7 +263,7 @@ export function HomeScreen({ owner, week, reg, catalog, icons, jobs, edit: editP
     setBusy(false);
     if (!r.ok) {
       setFailures([{ key: "all", label: "", reason: koMessage(undefined, r.message) }]);
-      router.refresh();
+      void refreshWeek();
       return false;
     }
     const done: Keyed[] = [];
@@ -279,7 +294,7 @@ export function HomeScreen({ owner, week, reg, catalog, icons, jobs, edit: editP
     setDraft((d) => afterApply(d, done, ids, base));
     const bad = Object.keys(fails).length;
     setToast(bad ? null : "반영했습니다");
-    router.refresh();
+    void refreshWeek();
     if (dayData?.stored) void fetchDay().catch(() => {}); // the saved reasons and times come back with the stored plan
     return bad === 0;
   }
@@ -349,7 +364,7 @@ export function HomeScreen({ owner, week, reg, catalog, icons, jobs, edit: editP
         }} onDecided={(planId) => {
           setBell((b) => (b && b.planId === planId ? { ...b, undecided: false } : b));
           closeRetro();
-          router.refresh(); // the registered minutes may have changed
+          void refreshWeek(); // the registered minutes may have changed
         }} />
       )}
       {asking !== null && (

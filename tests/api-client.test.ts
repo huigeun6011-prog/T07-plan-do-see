@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { apiRequest } from "../lib/ui/api-client";
+import { applyChanges } from "../lib/ui/apply-client";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -42,4 +43,15 @@ it("returns a generic failure for network errors and non-JSON responses", async 
       ok: false, message: "요청을 처리하지 못했습니다. 다시 시도하세요.",
     });
   }
+});
+
+it("posts the draft as a batch and preserves the lost-response message", async () => {
+  const fetch = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+  vi.stubGlobal("fetch", fetch);
+  await expect(applyChanges([])).resolves.toEqual({
+    ok: false, message: "서버에 연결하지 못했습니다. 새로고침한 뒤 다시 반영하세요.",
+  });
+  expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/changes", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: '{"changes":[]}',
+  });
 });
