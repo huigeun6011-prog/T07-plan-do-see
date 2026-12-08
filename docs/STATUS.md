@@ -25,6 +25,8 @@ This repository (`T07-plan-do-see`) is the task 6 diary extended for task 7. Tas
 
 ## Work in flight
 
+- **Account deletion (T07-C134, 2026-12-08, human said go):** server side first on branch `feat/account-deletion` (worktree `~/.paseo/worktrees/2vdzj9ah/feat-account-deletion`, Implementer agent `37bc8a3b`): `DELETE /api/account` with a body `{"confirm":"delete my account"}`, one transaction over the six owner tables, then the Neon Auth `deleteUser`; a UI control (UI profile) follows. Merging gives the real owner a button that deletes real data: ask the human before merging and tell them to download `/export` first. Cleaned up the same day: the three finished Paseo worktrees (json-api, split, stale cookie) were archived; `../T07-dev` stays for tests.
+
 - **Stale session cookie fix (2026-12-08):** `requireOwner()` turns the Next.js cookie-write error into a normal sign-in failure and the first screen skips the session refresh (`app/auth/server.ts`, `app/page.tsx`); `97cf7dd` on `fix/stale-session-cookie`. Orchestrator checks: full `npm test` 877 passed, 4 skipped; `npm run build`; real local browser run: signed in first screen opens, then after the account was deleted from the database the leftover cookie opens `/` as the login screen with HTTP 200 (before: 500). API routes still answer 401. Throwaway account removed. NOT checked: production, Firefox, a real 7-day expiry; the stale cookie stays in the browser (each visit repeats a failed lookup, no data is read).
 - **Merged and deployed 2026-12-08 (human OK):** the JSON API (`149bc7e`) and the file split plus recommendation reserve (`63d2b54`); after each deploy the unauthenticated alias answered 401 on the API routes and showed the login screen at `/`.
 
