@@ -38,6 +38,23 @@ Video times are one-second frame offsets. These are group durations, which inclu
 
 The exact Korean description entered for Day 1 is on line 7 of the [archived input script](aleph-day-01-entry.mjs.txt). This plain-text copy preserves the script used to enter the record.
 
+## Rule change
+
+- Submitted in ALEPH on 2026-12-08 (Asia/Seoul), after the Day 2 entry and before the Day 3 entry.
+- The exact Korean text entered in the two ALEPH fields is preserved below.
+
+**Changed rule**
+
+```text
+새 자동 계획에서 보스 1~2마리 묶음은 최대 30분, 보스 3마리 이상 묶음은 최대 29분으로 한다. 미션은 보스 수에 포함하지 않는다.
+```
+
+**Reason**
+
+```text
+30분에 딱 맞춰 계획하니 보스 이동 시간과 도핑 시간이 계획 시간에 반영되지 않아 실제 진행이 조금씩 밀렸다. 그 결과 계획했지만 실행하지 못한 보스가 많아졌다. 이를 줄이기 위해 보스 수에 따라 계획 시간 상한을 조정한다.
+```
+
 ## Day 3
 
 - Observed on 2026-12-07 and entered and verified in the ALEPH process log on 2026-12-08 (Asia/Seoul).
