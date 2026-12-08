@@ -152,7 +152,6 @@ export function HomeScreen({ owner, week: initialWeek, reg: initialReg, catalog,
   const tokens = useRef(createRequestTokens()).current;
   const locked = busy || reading;
   const [bossPending, setBossPending] = useState<(BossMeasurement & { day: string })[]>([]);
-  const [outsideBosses, setOutsideBosses] = useState<(BossTarget & { day: string })[]>([]);
   const bossResultState = useRef(new Map<string, "pending" | "interacting" | "closed">());
   const targets = useMemo<BossTarget[]>(() => [view.weekly, view.monthly].flatMap((period) =>
     period.groups.flatMap(({ character, bosses }) => bosses.map((todo) => ({
@@ -167,10 +166,6 @@ export function HomeScreen({ owner, week: initialWeek, reg: initialReg, catalog,
     if (!staged) return false;
     setD(() => staged.draft);
     changeStopwatches((cur) => new Map(cur).set(key, staged.timer));
-    if (!dayData?.stored?.picks.some((pick) => pick.todo_id === target.todoId)) {
-      setOutsideBosses((current) => current.some((item) => item.day === base.today && item.todoId === target.todoId)
-        ? current : [...current, { ...target, day: base.today }]);
-    }
     return true;
   };
   const measurementKey = (id: string) => `${base.today}:${id}`;
@@ -214,9 +209,6 @@ export function HomeScreen({ owner, week: initialWeek, reg: initialReg, catalog,
       options: manualBossTargets(item, targets).filter((target) => !locked
         && canAttachBossMeasurement(draft, base, target.todoId, stopwatches.get(timerKey(target.todoId)))),
     })),
-    outside: outsideBosses.filter((item) => item.day === base.today
-      && !dayData?.stored?.picks.some((pick) => pick.todo_id === item.todoId)
-      && targets.some((target) => target.todoId === item.todoId)),
     assign: assignMeasurement,
     interact: interactWithMeasurement,
     dismiss: dismissMeasurement,
@@ -352,7 +344,7 @@ export function HomeScreen({ owner, week: initialWeek, reg: initialReg, catalog,
         ) : (
           <WeekView
             data={view} edits={{ base, setDraft: setD, failed, finishTiming }} colors={colors} rank={rank} onEdit={() => go("edit")} pick={planner.pickMode(dayOpen)}
-            panel={(ctx) => <DayPanel icons={icons} planner={planner} data={dayData} loading={dayLoading} failed={dayFailed} onRetry={loadDay} open={dayOpen} onToggle={() => setDayOpen((o) => !o)} colors={colors} ctx={ctx} timers={timers} autoBoss={autoBoss} />}
+            panel={(ctx) => <DayPanel icons={icons} planner={planner} data={dayData} loading={dayLoading} failed={dayFailed} onRetry={loadDay} open={dayOpen} onToggle={() => setDayOpen((o) => !o)} colors={colors} ctx={ctx} timers={timers} autoBoss={autoBoss} view={view} saved={week} />}
           />
         )}
       </div>

@@ -57,8 +57,8 @@
 .pd-char.pd-charcard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; }
 .pd-charcard > .pd-right:not(:empty) { margin: 16px; }
 .pd-charband { --pd-icon: 28px; position: relative; display: flex; align-items: center; gap: 8px; padding: 5px 10px; background: color-mix(in srgb, var(--cc, var(--line)) 16%, var(--card)); border-radius: calc(var(--r-card) - 2px) calc(var(--r-card) - 2px) 0 0; font-size: .9rem; }
-.pd-charband > .pd-icon { outline: 2px solid var(--cc, var(--line)); outline-offset: 1px; margin: 2px; }
-.pd-charband > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pd-charband > .pd-icon, .pd-hsegpin > .pd-icon { outline: 2px solid var(--cc, var(--line)); outline-offset: 1px; margin: 2px; }
+.pd-charband > b, .pd-hsegpin > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pd-charband > .pd-del { flex: none; white-space: nowrap; }
 .pd-charcard[data-hidden="1"] > .pd-charband { border-radius: calc(var(--r-card) - 2px); }
 
@@ -369,7 +369,9 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-hl { min-width: 0; display: flex; gap: 12px; align-items: flex-start; overflow-x: auto; padding: 3px 2px 8px; }
 .pd-hl:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .pd-hseg { flex: none; display: grid; width: max-content; gap: 8px; border-radius: var(--r-card); background: var(--card); border: 2px solid var(--cc, var(--line)); }
-.pd-hrow { padding: 0 12px 10px; }
+/* the face and name stay at the left edge of the visible strip while their section is in view */
+.pd-hsegpin { position: sticky; left: 4px; z-index: 2; display: inline-flex; align-items: center; gap: 8px; min-width: 0; background: inherit; border-radius: var(--r-sm); }
+.pd-hrow { display: flex; align-items: flex-start; gap: 10px; padding: 0 12px 10px; }
 .pd-segmin { font-size: .8rem; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pd-segname { font-weight: 800; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9em; }
 .pd-hruns { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 10px; }
@@ -447,10 +449,10 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-bossduration[aria-invalid="true"] { border-color: var(--err); }
 .pd-bosschoices :is(button, select):disabled { opacity: .55; }
 .pd .pd-bossdismiss { width: 32px; height: 32px; background: none; }
-.pd-bossextras { position: relative; margin: 0 12px 10px; padding-left: 21px; }
-.pd-bossextras[data-divided="1"] { padding-top: 8px; border-top: 1px solid var(--line); }
-.pd-bossextramark { position: absolute; left: 0; top: 1px; color: var(--dim); }
-.pd-bossextras[data-divided="1"] .pd-bossextramark { top: 9px; }
+/* off-plan completions: on the same row after a divider and the plus mark */
+.pd-hextras { align-items: stretch; }
+.pd-hdivider { flex: none; align-self: stretch; width: 2px; border-radius: 1px; background: var(--dim); opacity: .55; }
+.pd-bossextramark { flex: none; align-self: center; display: inline-flex; color: var(--dim); }
 .pd-bossextramark .pd-i { width: 16px; height: 16px; }
 
 /* the plan number: one neutral dark circle with a white digit and a white ring (readable on any art; the party badge is the blue one at the bottom-right) */

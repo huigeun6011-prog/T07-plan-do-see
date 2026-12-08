@@ -2,7 +2,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { bossImageUrl } from "../../lib/boss-icons";
 import { CharacterFace } from "../components/CharacterFace";
-import { chipText, pickDone, plannedMesoPerUnit, segmentsFromPicks } from "../../lib/ui/day";
+import { buildDayRuns, chipText, pickDone, plannedMesoPerUnit, segmentsFromPicks } from "../../lib/ui/day";
+import { earlierPicks, outsideBosses, plannedTodoIds } from "../../lib/ui/day-cards";
+import type { DayPlanPick } from "../../db/day-plan";
+import type { WeekData } from "./types";
 import { formatMesoOk } from "../../lib/ui/meso";
 import { BOSS_NAMES, formatBossDuration, parseBossDuration, type Boss, type BossTarget } from "../../lib/ui/auto-boss-measurement";
 import type { ScreenRecognition } from "../../lib/ui/auto-boss-screen";
@@ -11,7 +14,7 @@ import { stopwatchView, type Stopwatch } from "../../lib/ui/exec";
 import { WeekTile, type WeekTileContext } from "./WeekView";
 import { DayHistory } from "./DayHistory";
 import { DayPicker } from "./DayPicker";
-import { PlanCards, SnapshotTile } from "./DayPlanCards";
+import { ExtraSnapshotTile, PlanCards, SnapshotTile } from "./DayPlanCards";
 import { useDayHistory, type DayLoad, type DayPlanner } from "./useDayPanelState";
 
 export { useDayPlanner, type DayLoad, type DayPlanner } from "./useDayPanelState";
@@ -34,11 +37,11 @@ export type AutoBossPanel = {
   assign: (measurementId: string, todoId: string, duration: string) => void;
   interact: (measurementId: string) => void;
   dismiss: (measurementId: string) => void;
-  outside: readonly { todoId: string; characterId: string }[];
 };
 
 // The collapsible `오늘 계획` panel between the summary and the character cards.
-export function DayPanel({ planner: pl, data, loading, failed = false, onRetry = () => {}, open, onToggle, colors, ctx, timers, icons, autoBoss }: {
+export function DayPanel({ planner: pl, data, loading, failed = false, onRetry = () => {}, open, onToggle, colors, ctx, timers, icons, autoBoss, view, saved }: {
+  view: WeekData; saved: WeekData; // `view` includes the unapplied draft, `saved` does not
   icons: Record<string, string>; planner: DayPlanner; data: DayLoad | null; loading: boolean; failed?: boolean; onRetry?: () => void; open: boolean; onToggle: () => void; colors: Map<string, string>;
   ctx: WeekTileContext; timers: Timers; autoBoss?: AutoBossPanel;
 }) {
@@ -57,25 +60,45 @@ export function DayPanel({ planner: pl, data, loading, failed = false, onRetry =
   const barLabel = summary
     ? `오늘 계획, ${summary.slice("오늘 ".length)}${showStored ? " 완료" : ""}, ${revenue}${showStored ? ", 확정됨" : ""}`
     : "오늘 계획";
-  const outside = new Map<string, string[]>();
-  if (showStored) for (const { todoId, characterId } of autoBoss?.outside ?? []) {
-    if (storedPicks.has(todoId) || todoById.get(todoId)?.kind !== "boss") continue;
-    const ids = outside.get(characterId) ?? [];
-    if (!ids.includes(todoId)) outside.set(characterId, [...ids, todoId]);
-  }
+  const savedTodos = useMemo(() => buildDayRuns(saved).todos, [saved]);
+  const planned = useMemo(() => plannedTodoIds(history ?? [], stored), [history, stored]);
+  // Earlier-version completions (A) and off-plan completions (C) come from saved data; both wait for the history so a card never jumps sides.
+  const loadedHistory = history !== null || historyError;
+  const earlier = showStored && stored && history
+    ? earlierPicks(history, stored.plan.id, new Set(stored.picks.map((p) => p.todo_id)), (id) => todoById.get(id))
+    : undefined;
+  const extras = showStored && loadedHistory ? outsideBosses([view.weekly, view.monthly], planned) : undefined;
   const outsideContext = { ...ctx, pick: undefined };
+  const renderExtra = (id: string, owner: string) => {
+    const todo = todoById.get(id);
+    if (!todo) return null;
+    return (
+      <>
+        <WeekTile todo={todo} monthly={monthly.has(id)} owner={owner} ctx={outsideContext} inPlan />
+        <TimerPill title={todo.title} timer={timers.get(id)} plannedMinutes={todo.expected_minutes ?? 0}
+          canStart={!todo.is_done} onToggle={() => timers.toggle(id)} onReset={() => timers.reset(id)} />
+      </>
+    );
+  };
+  const renderEarlier = (pick: DayPlanPick, owner: string) => {
+    const todo = todoById.get(pick.todo_id);
+    const kind = pick.is_boss === false ? "mission" : "boss";
+    if (!todo) return <SnapshotTile pick={pick} kind={kind} imageUrl={kind === "boss" ? bossImageUrl(iconMap, pick.title) : null} orphan />;
+    return (
+      <>
+        <WeekTile todo={todo} monthly={monthly.has(todo.id)} owner={owner} ctx={ctx} inPlan />
+        {(todo.kind === "boss" || pick.planned_minutes > 0) && <TimerPill title={todo.title} timer={timers.get(todo.id)} plannedMinutes={pick.planned_minutes}
+          canStart={!pickDone(pick, todo) && !todo.is_done}
+          onToggle={() => timers.toggle(todo.id)} onReset={() => timers.reset(todo.id)} />}
+      </>
+    );
+  };
+  const preScroll = showStored && stored
+    ? { key: stored.plan.id, ready: loadedHistory, picks: storedPicks, savedDone: (pick: DayPlanPick) => pickDone(pick, savedTodos.get(pick.todo_id)) }
+    : undefined;
   const cards = (
-    <PlanCards segments={segments} names={names} colors={colors} outside={outside} onMove={pl.hasDraft || pl.confirming ? undefined : pl.move} renderOutside={(id, owner) => {
-      const todo = todoById.get(id);
-      if (!todo) return null;
-      return (
-        <>
-          <WeekTile todo={todo} monthly={monthly.has(id)} owner={owner} ctx={outsideContext} inPlan />
-          <TimerPill title={todo.title} timer={timers.get(id)} plannedMinutes={todo.expected_minutes ?? 0}
-            canStart={!todo.is_done} onToggle={() => timers.toggle(id)} onReset={() => timers.reset(id)} />
-        </>
-      );
-    }} renderTile={(g, owner) => {
+    <PlanCards segments={segments} names={names} colors={colors} onMove={pl.hasDraft || pl.confirming ? undefined : pl.move}
+      earlier={earlier} renderEarlier={renderEarlier} extras={extras} renderExtra={renderExtra} preScroll={preScroll} renderTile={(g, owner) => {
       const id = g.run.todoId;
       const todo = todoById.get(id);
       const pick = storedPicks.get(id);
@@ -134,7 +157,7 @@ export function DayPanel({ planner: pl, data, loading, failed = false, onRetry =
         {pl.error && <p className="pd-err" role="alert">{pl.error}</p>}
         {historyOpen && (
           <DayHistory history={history} historyError={historyError} selected={selected} setSelected={setSelected}
-            storedId={storedId} mesoOf={mesoOf} names={names} colors={colors} iconMap={iconMap} />
+            storedId={storedId} mesoOf={mesoOf} names={names} colors={colors} iconMap={iconMap} extras={extras} renderExtra={(id) => { const todo = todoById.get(id); return todo ? <ExtraSnapshotTile todo={todo} monthly={monthly.has(id)} /> : null; }} />
         )}
       </>
     );

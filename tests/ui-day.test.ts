@@ -389,7 +389,7 @@ describe("the day panel on the home", () => {
     };
     function Fixture({ open }: { open: boolean }) {
       const planner = useDayPlanner(w, data, false, () => {});
-      return createElement(DayPanel, { icons: {},
+      return createElement(DayPanel, { icons: {}, view: w, saved: w,
         planner, data, loading: false, open, onToggle: () => {}, colors: new Map(),
         ctx: { base: { today: w.today, chars: [], entries: [], todos: {} }, cut: new Set<string>(), pick: planner.pickMode(open), setDraft: () => {}, failed: {} },
         timers: { get: () => undefined, toggle: () => {}, reset: () => {} },
@@ -504,7 +504,7 @@ describe("a failed plan lookup", () => {
   const render = (data: DayLoad | null, failed: boolean) => {
     function Fixture() {
       const planner = useDayPlanner(w, data, false, () => {});
-      return createElement(DayPanel, { icons: {}, planner, data, loading: false, failed, onRetry: () => {}, open: true, onToggle: () => {}, colors: new Map(),
+      return createElement(DayPanel, { icons: {}, view: w, saved: w, planner, data, loading: false, failed, onRetry: () => {}, open: true, onToggle: () => {}, colors: new Map(),
         ctx: { base: { today: w.today, chars: [], entries: [], todos: {} }, cut: new Set<string>(), pick: planner.pickMode(true), setDraft: () => {}, failed: {} },
         timers: { get: () => undefined, toggle: () => {}, reset: () => {} } });
     }
