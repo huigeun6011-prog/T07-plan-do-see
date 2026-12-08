@@ -41,7 +41,8 @@ The exact Korean description entered for Day 1 is on line 7 of the [archived inp
 ## Rule change
 
 - Submitted in ALEPH on 2026-12-08 (Asia/Seoul), after the Day 2 entry and before the Day 3 entry.
-- The exact Korean text entered in the two ALEPH fields is preserved below.
+- The exact Korean text entered in the two ALEPH fields is preserved below. The two fields have no place for a time or references, so they are stated here: the rule went live in the diary on 2026-12-07 at about 03:06 KST (commit `2101afa`, merged and pushed to `main`, then deployed), after the Day 1 and Day 2 observation days and entries described in the sections above and before the Day 3 entry.
+- Implementation note, 2026-12-08: the first implementation applied the 29-minute limit only to the doping block, so a one-minute boss outside the block could still bring a six-boss card to 30 minutes. On 2026-12-08 (commit `63d2b54`) the same rule was corrected so a recommended group of three or more bosses reserves its minute as a whole (a request of 30 minutes fills at most 29). This is a correction of the recorded rule, not a second rule change. Manual picks, saved plans and groups of one or two bosses are unchanged.
 
 **Changed rule**
 
