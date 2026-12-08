@@ -2,6 +2,7 @@
 
 // Every owned function is exercised by the two-owner matrix in owner-access.test.ts.
 export const matrix = {
+  account: ["deleteOwnerData"],
   changes: ["applyChanges"],
   characters: [
     "createCharacter", "listCharacters", "getCharacter", "renameCharacter",
