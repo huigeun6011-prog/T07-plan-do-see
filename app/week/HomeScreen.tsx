@@ -22,6 +22,7 @@ import { automaticTarget, BOSS_NAMES, bossTargets, canAttachBossMeasurement, man
 import { useAutoBossCapture } from "./useAutoBossCapture";
 import { Spinner } from "../components/Spinner";
 import { SignOutButton } from "../auth/SignOutButton";
+import { DeleteAccountButton } from "../auth/DeleteAccountButton";
 import { DayPanel, useDayPlanner, type DayLoad } from "./DayPanel";
 import { RetroOverlayView } from "./RetroOverlay";
 import type { RetroBell } from "../../lib/ui/retro";
@@ -341,7 +342,7 @@ export function HomeScreen({ owner, week: initialWeek, reg: initialReg, catalog,
 
   return (
     <JobsContext.Provider value={jobs}>
-    <Shell wide mode={mode} onMode={go} retro={{ dot: !!bell?.undecided, onOpen: openRetro }} accountControl={<SignOutButton />}>
+    <Shell wide mode={mode} onMode={go} retro={{ dot: !!bell?.undecided, onOpen: openRetro }} accountControl={<><DeleteAccountButton /><SignOutButton /></>}>
       {staleNote > 0 && (
         <p className="pd-banner" role="status">지난 날짜의 체크 {staleNote}개는 버렸습니다. <button type="button" className="pd-link2" onClick={() => setStaleNote(0)}>확인</button></p>
       )}

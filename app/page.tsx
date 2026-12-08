@@ -11,6 +11,7 @@ import type { JobRow } from "../lib/ui/jobs";
 import { AuthError, ForbiddenError, requireOwner } from "./auth/server";
 import { LoginScreen } from "./auth/LoginScreen";
 import { SignOutButton } from "./auth/SignOutButton";
+import { DeleteAccountButton } from "./auth/DeleteAccountButton";
 import { Section, Shell } from "./components/Shell";
 import "./preview/preview.css";
 import "./week/week.css";
@@ -69,7 +70,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{
   const icons = iconsCache ?? {};
   if (week && reg) return <HomeScreen key={owner} owner={owner} week={week} reg={reg} catalog={catalog} icons={icons} jobs={jobsCache ?? []} edit={edit} day={day} />;
   return (
-    <Shell wide mode={edit ? "edit" : "view"} accountControl={<SignOutButton />}>
+    <Shell wide mode={edit ? "edit" : "view"} accountControl={<><DeleteAccountButton /><SignOutButton /></>}>
       <Section no="01" title="오류">
         <p role="alert">불러오지 못했습니다. 새로고침하세요.</p>
       </Section>

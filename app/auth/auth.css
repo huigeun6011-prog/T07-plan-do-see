@@ -57,6 +57,15 @@
 
 .pd-auth-card .pd-ib { min-height: 0; padding: 0; }
 
+.pd-delete { width: min(360px, calc(100vw - 32px)); }
+.pd-delete .pd-delete-note { margin: 0; font-weight: 400; }
+.pd-delete-link { color: var(--fg); text-decoration: underline; }
+.pd-delete-field { display: grid; gap: 6px; }
+.pd-delete-field input { box-sizing: border-box; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--tile); color: var(--fg); font: inherit; }
+.pd .pd-delete .pd-delete-error { margin: 0; color: var(--err); font-weight: 400; }
+.pd .pd-delete button.pd-delete-confirm { background: var(--danger); border-color: var(--danger); color: #fff; }
+.pd .pd-delete button:disabled { opacity: .5; cursor: not-allowed; }
+
 .pd-signout {
   position: relative;
   white-space: nowrap;
