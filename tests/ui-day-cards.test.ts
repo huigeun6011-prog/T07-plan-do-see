@@ -90,3 +90,21 @@ describe("pre-scroll rule", () => {
     expect(preScrollLeft(10)).toBe(0);
   });
 });
+
+describe("history strip extra cards", () => {
+  it("render as static done cards: no stopwatch, no live tile", async () => {
+    const { createElement } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { ExtraSnapshotTile, PlanCards } = await import("../app/week/DayPlanCards");
+    const todo = { ...td("C", true), title: "계획밖", expected_minutes: 10, kind: "boss", doping: "base", bossImageUrl: null, last_clear: { seconds: 125, minutes: 2 } } as unknown as WeekTodo;
+    const html = renderToStaticMarkup(createElement(PlanCards, {
+      segments: segs([pk("A", "X", 1)]), names: new Map([["X", "엑스"]]), colors: new Map(), renderTile: () => null,
+      extras: [{ todoId: "C", characterId: "X" }], renderExtra: () => createElement(ExtraSnapshotTile, { todo, monthly: false }),
+    }));
+    expect(html).toContain("pd-hdivider");
+    expect(html).toContain("계획밖");
+    expect(html).toContain("02:05");
+    expect(html).not.toContain("타이머");
+    expect(html).not.toContain("pd-timer");
+  });
+});

@@ -5,11 +5,13 @@ import { CharacterFace } from "../components/CharacterFace";
 import { PLAN_TEXT } from "../../lib/ui/plan-text";
 import { pickDone, segmentTotalMinutes, type RunGroup } from "../../lib/ui/day";
 import { buildSections, leadingDoneCount, planSideDone, preScrollLeft, type ExtraCard } from "../../lib/ui/day-cards";
+import { formatBossDuration } from "../../lib/ui/auto-boss-measurement";
+import type { WeekTodo } from "./types";
 import { BossCell } from "../components/BossCell";
 import { SortableRow, SortableTile } from "./SortableRow";
 
 // Pre-scroll of the strip (current plan view only): `key` changes with the stored version; `savedDone` reads the SAVED state, never the draft.
-export type PreScroll = { key: string; picks: ReadonlyMap<string, DayPlanPick>; savedDone: (pick: DayPlanPick) => boolean };
+export type PreScroll = { key: string; ready: boolean; picks: ReadonlyMap<string, DayPlanPick>; savedDone: (pick: DayPlanPick) => boolean };
 
 export function PlanCards({ segments, names, colors, renderTile, earlier, renderEarlier, extras, renderExtra, preScroll, onMove }: {
   segments: Segment[]; names: ReadonlyMap<string, string>; colors: ReadonlyMap<string, string>;
@@ -24,11 +26,11 @@ export function PlanCards({ segments, names, colors, renderTile, earlier, render
   const sections = buildSections(segments, renderEarlier ? earlier : undefined, renderExtra ? extras : undefined);
   const strip = useRef<HTMLDivElement>(null);
   const leading = preScroll ? leadingDoneCount(planSideDone(sections, preScroll.picks, preScroll.savedDone)) : 0;
-  const scrollKey = preScroll ? `${preScroll.key}:${leading}` : null;
+  const scrollKey = preScroll ? `${preScroll.key}:${preScroll.ready}:${leading}` : null;
   // One instant jump when the strip first shows, the stored version changes or the saved leading count changes; never forced again.
   useEffect(() => {
     const el = strip.current;
-    if (!el || !scrollKey || !leading) return;
+    if (!el || !scrollKey || !preScroll?.ready || !leading) return; // wait for the history: its cards move the layout
     const cards = [...el.querySelectorAll<HTMLElement>(".pd-hrun")].filter((card) => !card.closest(".pd-hextras"));
     const previous = cards[leading - 1];
     if (!previous) return;
@@ -46,8 +48,7 @@ export function PlanCards({ segments, names, colors, renderTile, earlier, render
         return (
           <section key={`${characterId}:${i}`} className="pd-hseg" style={color ? ({ "--cc": color } as CSSProperties) : undefined}>
             <header className="pd-charband pd-hseghead">
-              <CharacterFace name={name ?? ""} />
-              {name && <b className="pd-segname" title={name}>{name}</b>}
+              <span className="pd-hsegpin"><CharacterFace name={name ?? ""} />{name && <b className="pd-segname" title={name}>{name}</b>}</span>
               {segment && <span className="pd-segmin">{segmentTotalMinutes(segment)}{PLAN_TEXT.minutes}</span>}
             </header>
             {(planSide || after.length > 0) && <div className="pd-hrow">
@@ -84,6 +85,19 @@ export function SnapshotTile({ pick, kind, imageUrl, orphan = false }: { pick: D
       kind={kind} monthly={false} locked done={done} pickNo={pick.position} planDone={done}
       minutes={unit} times={pick.planned_units > 1 ? pick.planned_units : undefined}
       doping={pick.doping} imageUrl={imageUrl} reward={null} onClick={() => {}}
+    />
+  );
+}
+
+// A past version is a snapshot: a boss done outside every plan shows as a static done card (no stopwatch, no click).
+export function ExtraSnapshotTile({ todo, monthly }: { todo: WeekTodo; monthly: boolean }) {
+  const clear = todo.last_clear;
+  const clearTime = clear?.seconds != null ? formatBossDuration(clear.seconds).padStart(5, "0") : clear?.minutes != null ? `${clear.minutes}분` : undefined;
+  return (
+    <BossCell
+      title={todo.title} label={`${todo.title}, ${todo.expected_minutes ?? 0}분, 계획 밖, 완료`}
+      kind="boss" monthly={monthly} locked done planDone={false} minutes={todo.expected_minutes ?? undefined} clearTime={clearTime}
+      doping={todo.doping} imageUrl={todo.bossImageUrl} reward={null} onClick={() => {}}
     />
   );
 }

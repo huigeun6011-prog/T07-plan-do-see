@@ -14,7 +14,7 @@ import { stopwatchView, type Stopwatch } from "../../lib/ui/exec";
 import { WeekTile, type WeekTileContext } from "./WeekView";
 import { DayHistory } from "./DayHistory";
 import { DayPicker } from "./DayPicker";
-import { PlanCards, SnapshotTile } from "./DayPlanCards";
+import { ExtraSnapshotTile, PlanCards, SnapshotTile } from "./DayPlanCards";
 import { useDayHistory, type DayLoad, type DayPlanner } from "./useDayPanelState";
 
 export { useDayPlanner, type DayLoad, type DayPlanner } from "./useDayPanelState";
@@ -94,7 +94,7 @@ export function DayPanel({ planner: pl, data, loading, failed = false, onRetry =
     );
   };
   const preScroll = showStored && stored
-    ? { key: stored.plan.id, picks: storedPicks, savedDone: (pick: DayPlanPick) => pickDone(pick, savedTodos.get(pick.todo_id)) }
+    ? { key: stored.plan.id, ready: loadedHistory, picks: storedPicks, savedDone: (pick: DayPlanPick) => pickDone(pick, savedTodos.get(pick.todo_id)) }
     : undefined;
   const cards = (
     <PlanCards segments={segments} names={names} colors={colors} onMove={pl.hasDraft || pl.confirming ? undefined : pl.move}
@@ -157,7 +157,7 @@ export function DayPanel({ planner: pl, data, loading, failed = false, onRetry =
         {pl.error && <p className="pd-err" role="alert">{pl.error}</p>}
         {historyOpen && (
           <DayHistory history={history} historyError={historyError} selected={selected} setSelected={setSelected}
-            storedId={storedId} mesoOf={mesoOf} names={names} colors={colors} iconMap={iconMap} extras={extras} renderExtra={renderExtra} />
+            storedId={storedId} mesoOf={mesoOf} names={names} colors={colors} iconMap={iconMap} extras={extras} renderExtra={(id) => { const todo = todoById.get(id); return todo ? <ExtraSnapshotTile todo={todo} monthly={monthly.has(id)} /> : null; }} />
         )}
       </>
     );
