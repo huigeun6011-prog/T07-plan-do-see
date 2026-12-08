@@ -67,7 +67,10 @@ describe("database owner access", () => {
       return [table, rows.length];
     }));
     const bBefore = await ownerSnapshot(sql, OWNER_B);
-    await expect(deleteOwnerData(sql, OWNER_A)).resolves.toEqual(counts);
+    const authCounts = { auth_session: 0, auth_account: 0, auth_member: 0, auth_invitation: 0, auth_user: 0 };
+    const [schema] = await sql`SELECT to_regclass('neon_auth."user"') AS auth_table`;
+    expect(schema.auth_table).toBeNull();
+    await expect(deleteOwnerData(sql, OWNER_A)).resolves.toEqual({ ...counts, ...authCounts });
     await expect(ownerSnapshot(sql, OWNER_A)).resolves.toEqual([{
       characters: null, entries: null, plans: null, todos: null, picks: null, runs: null,
     }]);
@@ -78,7 +81,7 @@ describe("database owner access", () => {
       retro: [],
     });
     await expect(deleteOwnerData(sql, OWNER_A)).resolves.toEqual({
-      run_record: 0, plan_pick: 0, todo: 0, plan: 0, entry: 0, game_character: 0,
+      run_record: 0, plan_pick: 0, todo: 0, plan: 0, entry: 0, game_character: 0, ...authCounts,
     });
   }, 30_000);
 

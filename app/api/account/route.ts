@@ -1,7 +1,6 @@
 import { deleteOwnerData } from "../../../db/account";
 import { connectDatabase } from "../../../db/client";
 import { ValidationError } from "../../../lib/validate";
-import { getAuth } from "../../auth/server";
 import { json, jsonBody, withOwner } from "../_lib/handler";
 
 export function DELETE(request: Request): Promise<Response> {
@@ -12,20 +11,10 @@ export function DELETE(request: Request): Promise<Response> {
     }
 
     const deleted = await deleteOwnerData(connectDatabase(), owner);
-    try {
-      // The SDK forwards upstream session cookie expiration to this response.
-      const auth = await getAuth();
-      const { data, error } = await auth.deleteUser();
-      if (error || data?.success !== true || data.message !== "User deleted") {
-        throw new Error("Neon Auth did not confirm account deletion.");
-      }
-    } catch (error) {
-      console.error(error instanceof Error ? error.name : "UnknownError");
-      return json({
-        error: "account_delete_incomplete",
-        message: "Your diary data is gone. Retry to delete your sign-in account.",
-      }, { status: 500 });
+    const response = json({ ok: true, deleted });
+    for (const cookie of ["__Secure-neon-auth.session_token", "__Secure-neon-auth.local.session_data"]) {
+      response.headers.append("Set-Cookie", `${cookie}=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Lax`);
     }
-    return json({ ok: true, deleted });
+    return response;
   });
 }
