@@ -41,9 +41,19 @@ export async function getAuth() {
   return auth;
 }
 
-export async function requireOwner(): Promise<OwnerId> {
+export async function requireOwner({ refreshSession = true } = {}): Promise<OwnerId> {
+  const auth = await getAuth();
   // The SDK checks the string "true" before forwarding the query to Neon Auth.
-  const { data: session } = await (await getAuth()).getSession({ query: { disableCookieCache: "true" } });
+  const query = { disableCookieCache: "true", disableRefresh: refreshSession ? undefined : "true" };
+  const { data: session } = await auth.getSession({ query }).catch((error: unknown) => {
+    // Neon Auth can still try to clear a stale cookie even with refresh disabled.
+    if (error instanceof Error && error.message.startsWith(
+      "Cookies can only be modified in a Server Action or Route Handler.",
+    )) {
+      throw new AuthError();
+    }
+    throw error;
+  });
   if (!session?.user?.id) throw new AuthError();
   assertAllowedEmail(session.user.email);
   return asOwner(session.user.id);

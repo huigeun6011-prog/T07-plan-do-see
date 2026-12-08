@@ -36,7 +36,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{
   edit?: string;
   day?: string;
 }> }) {
-  const owner = await requireOwner().catch((error: unknown) => {
+  const owner = await requireOwner({ refreshSession: false }).catch((error: unknown) => {
     if (error instanceof AuthError || error instanceof ForbiddenError) return error;
     throw error;
   });

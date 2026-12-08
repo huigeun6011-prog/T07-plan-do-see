@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createNeonAuth } from "@neon/auth/next/server";
 
 vi.mock("@neon/auth/next/server", () => ({ createNeonAuth: vi.fn() }));
+vi.mock("../db/client", () => ({ connectDatabase: vi.fn() }));
 
 describe("requireOwner", () => {
   const getSession = vi.fn();
@@ -37,6 +38,29 @@ describe("requireOwner", () => {
     const { AuthError, requireOwner } = await import("../app/auth/server");
     getSession.mockResolvedValue({ data: null, error: null });
     await expect(requireOwner()).rejects.toBeInstanceOf(AuthError);
+  });
+
+  it("keeps the server session check when disabling refresh for rendering", async () => {
+    const { requireOwner } = await import("../app/auth/server");
+    getSession.mockResolvedValue({
+      data: { user: { id: "session-user", email: "t07-test-owner@example.com" } }, error: null,
+    });
+    await expect(requireOwner({ refreshSession: false })).resolves.toBe("session-user");
+    expect(getSession).toHaveBeenCalledExactlyOnceWith({
+      query: { disableCookieCache: "true", disableRefresh: "true" },
+    });
+  });
+
+  it("returns 401 without reading diary data when a stale session cannot write cookies", async () => {
+    const { connectDatabase } = await import("../db/client");
+    const { GET } = await import("../app/api/week/route");
+    getSession.mockRejectedValueOnce(new Error(
+      "Cookies can only be modified in a Server Action or Route Handler. Read more: https://nextjs.org/docs/app/api-reference/functions/cookies#options",
+    ));
+    const response = await GET(new Request("http://localhost/api/week"));
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toEqual({ error: "unauthenticated" });
+    expect(connectDatabase).not.toHaveBeenCalled();
   });
 
   it.each([undefined, "", " , ", "prefix-t07-test-owner@example.com"])(
