@@ -226,22 +226,24 @@ export function useDayHistory(data: DayLoad | null, storedId: string | undefined
   const [history, setHistory] = useState<DayPlanDetail[] | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyError, setHistoryError] = useState(false);
-  const loadingHistory = useRef(false);
-  const currentId = useRef(storedId);
-  currentId.current = storedId;
-  useEffect(() => { setHistory(null); setSelected(null); setHistoryOpen(false); setHistoryError(false); loadingHistory.current = false; }, [storedId]); // a new version: reload on the next look
-  const toggleHistory = async () => {
+  const [retry, setRetry] = useState(0);
+  const today = data?.today;
+  // Loaded once the stored plan is known and again whenever its version changes (confirm, revise, order save):
+  // the plan view needs the earlier versions to tell their completions from off-plan ones. A reply for an older version is dropped.
+  useEffect(() => { setSelected(null); setHistoryOpen(false); }, [storedId]);
+  useEffect(() => {
+    setHistory(null); setHistoryError(false);
+    if (!storedId || !today) return;
+    let current = true;
+    apiRequest<{ history: DayPlanDetail[] }>(`/api/day-plan/history?today=${encodeURIComponent(today)}`)
+      .then((r) => { if (current) { if (r.ok) setHistory(r.history); else setHistoryError(true); } })
+      .catch(() => { if (current) setHistoryError(true); });
+    return () => { current = false; };
+  }, [storedId, today, retry]);
+  const toggleHistory = () => {
     if (historyOpen) { setHistoryOpen(false); return; }
     setHistoryOpen(true);
-    if (history || !data || loadingHistory.current) return; // a second tap while loading must not send a second request
-    loadingHistory.current = true;
-    const asked = storedId; // a reply for an older version must not fill a newer one
-    setHistoryError(false);
-    try {
-      const r = await apiRequest<{ history: DayPlanDetail[] }>(`/api/day-plan/history?today=${encodeURIComponent(data.today)}`);
-      if (currentId.current !== asked) return;
-      if (r.ok) setHistory(r.history); else setHistoryError(true);
-    } catch { if (currentId.current === asked) setHistoryError(true); } finally { if (currentId.current === asked) loadingHistory.current = false; }
+    if (historyError) setRetry((n) => n + 1); // a failed lookup is tried again on the next look
   };
   return { selected, setSelected, history, historyOpen, historyError, toggleHistory };
 }

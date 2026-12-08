@@ -1,14 +1,16 @@
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import type { DayPlanDetail } from "../../db/day-plan";
 import { bossImageUrl } from "../../lib/boss-icons";
 import { historyDefaultId, segmentsFromPicks } from "../../lib/ui/day";
 import { Spinner } from "../components/Spinner";
+import type { ExtraCard } from "../../lib/ui/day-cards";
 import { PlanCards, SnapshotTile } from "./DayPlanCards";
 
-export function DayHistory({ history, historyError, selected, setSelected, storedId, mesoOf, names, colors, iconMap }: {
+export function DayHistory({ history, historyError, selected, setSelected, storedId, mesoOf, names, colors, iconMap, extras, renderExtra }: {
   history: DayPlanDetail[] | null; historyError: boolean; selected: string | null; setSelected: (id: string) => void;
   storedId: string | undefined; mesoOf: (id: string) => number; names: ReadonlyMap<string, string>;
   colors: ReadonlyMap<string, string>; iconMap: ReadonlyMap<string, string>;
+  extras?: readonly ExtraCard[]; renderExtra?: (id: string, owner: string) => ReactNode; // bosses done today that are in no version
 }) {
   return (
     <div className="pd-snaps" aria-label="계획 기록">
@@ -35,7 +37,7 @@ export function DayHistory({ history, historyError, selected, setSelected, store
             </div>
             <div id="pd-verpanel" role="tabpanel" className="pd-snap" aria-labelledby={`pd-ver-${shown.plan.id}`}>
               <span className="pd-snaplabel">{`${shown.plan.budget_minutes}분`}</span>
-              <PlanCards segments={segmentsFromPicks(shown.picks, mesoOf)} names={names} colors={colors}
+              <PlanCards segments={segmentsFromPicks(shown.picks, mesoOf)} names={names} colors={colors} extras={extras} renderExtra={renderExtra}
                 renderTile={(g) => { const pk = shown.picks.find((x) => x.todo_id === g.run.todoId); return pk ? <SnapshotTile pick={pk} kind={g.run.kind ?? "mission"} imageUrl={g.run.kind !== "mission" ? bossImageUrl(iconMap, pk.title) : null} /> : null; }} />
             </div>
           </>
