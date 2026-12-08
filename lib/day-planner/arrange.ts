@@ -1,7 +1,7 @@
 import type { DopingItem } from "../doping-items";
 import { DAY_PLAN } from "../limits";
 import { blockFillMetrics, isOpener, segmentTransitionMinutes, sumMeso, sumMinutes, topLevel, transitionMinutesFor } from "./metrics";
-import { fillFreeChunks, packingParts, packOwn } from "./packing";
+import { fillFreeChunks, joinPinnedFreeParts, orderedFreeGroups, packingParts, packOwn } from "./packing";
 import { comparePinRanges, mustDoRank, type PinRange } from "./pin-ranges";
 import { batchBoss, groupRuns } from "./runs";
 import { activeItems, orderBlock, walkRuns } from "./simulate";
@@ -15,11 +15,13 @@ export function finish(
 ): Plan {
   const required = activeItems(items);
   const ordered = characters.flatMap(({ characterId }, index) => {
-    const parts = packings[index].flatMap(packingParts);
+    const packedParts = packings[index].flatMap(packingParts);
+    const orderedFree = mustDos && packedParts.some((part) => part.some((run) => Object.hasOwn(mustDos, run.todoId)));
+    const parts = orderedFree ? joinPinnedFreeParts(packedParts) : packedParts;
     const runs = parts.flat();
     if (!runs.length) return [];
     return [{
-      characterId, parts, minutes: sumMinutes(runs), meso: sumMeso(runs), level: topLevel(runs.filter(isOpener)),
+      characterId, parts, orderedFree, minutes: sumMinutes(runs), meso: sumMeso(runs), level: topLevel(runs.filter(isOpener)),
     }];
   }).sort((a, b) => comparePinRanges(ranges?.get(a.characterId), ranges?.get(b.characterId)) ||
     b.level - a.level || b.meso - a.meso);
@@ -27,7 +29,7 @@ export function finish(
   let minutes = 0;
   let transitionMinutes = 0;
   const warnings: Plan["warnings"] = [];
-  const segments = ordered.map(({ characterId, parts, minutes: runMinutes, meso }, index): Segment => {
+  const segments = ordered.map(({ characterId, parts, orderedFree, minutes: runMinutes, meso }, index): Segment => {
     if (index) minutes += SWITCH_MINUTES;
     const startMinute = minutes + transitionMinutes;
     minutes += runMinutes;
@@ -38,7 +40,8 @@ export function finish(
     const freeRuns: UnitRun[] = [];
     for (const part of parts) {
       if (!part.some(isOpener)) {
-        const chunks = packFreeRuns ? fillFreeChunks(part) : [part];
+        const chunks = orderedFree ? orderedFreeGroups(part).map(({ runs }) => runs) :
+          packFreeRuns ? fillFreeChunks(part) : [part];
         const previous = orderedParts.at(-1);
         if (!packFreeRuns && previous && !previous.block) previous.runs.push(...part);
         else for (const chunk of chunks) orderedParts.push({ runs: [...chunk] });

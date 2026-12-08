@@ -1,7 +1,7 @@
 import type { DopingItem } from "../doping-items";
 import { DAY_PLAN } from "../limits";
 import { arrange, finish } from "./arrange";
-import { packingReserve, packingRuns, packOwn, type BlockFill } from "./packing";
+import { packingParts, packingRuns, packOwn, pinnedPartsReserve, withPinnedPackings, type BlockFill } from "./packing";
 import { conflictingCharacters, FIRST, LAST, MIDDLE, MIDDLE_RANGE, mustDoRank, pinRangesConflict, rangesFor, type PinRange } from "./pin-ranges";
 import { batchRuns, compareRecommendations, fitBudget, limitRecommendedUnits, recommend, recommendPackings, runOrder, type Recommendation } from "./recommend";
 import { batchBoss, groupRuns } from "./runs";
@@ -88,8 +88,8 @@ function planWithMustDos(
   const characters = groupRuns(fixed);
   const pinned = new Map(characters.map(({ characterId, runs }) => [characterId, [FIRST, MIDDLE, LAST].map((rank) =>
     packOwn(runs.filter((run) => mustDoRank(mustDos[run.todoId]) === rank), !manual))]));
-  const requiredMinutes = manual ? runMinutes : runMinutes + [...pinned.values()].flat().reduce(
-    (reserve, packing) => reserve + packingReserve(packing), 0,
+  const requiredMinutes = manual ? runMinutes : runMinutes + [...pinned.values()].reduce(
+    (reserve, groups) => reserve + pinnedPartsReserve(groups.flatMap(packingParts)), 0,
   );
   if (requiredMinutes > budget) return { ok: false, requiredMinutes };
   const recommendation = manual ? undefined : recommendOptional(eligibleOptional, ranges, budget - requiredMinutes, pinned);
@@ -104,15 +104,7 @@ function planWithMustDos(
     const optional = recommendation?.extra.get(characterId);
     const groups = pinned.get(characterId);
     if (!groups) return optional ? [optional] : [];
-    const [first, middle, last] = groups;
-    const boundary = first.blocks.at(-1);
-    const before = boundary && recommendation?.fills.has(boundary)
-      ? [{ ...first, blocks: first.blocks.slice(0, -1) }, { blocks: [fillBlock(boundary)], freeRuns: [] }]
-      : [first];
-    return [
-      ...before, { ...middle, blocks: middle.blocks.map(fillBlock) }, ...(optional ? [optional] : []),
-      { ...last, blocks: last.blocks.map(fillBlock) },
-    ];
+    return withPinnedPackings(groups, optional, fillBlock);
   });
   const plan = finish(characters, packings, items, rangesFor(packings.flat().flatMap(packingRuns), mustDos),
     manual ? undefined : mustDos, !manual);

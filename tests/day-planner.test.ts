@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { arrange, arrangeWithMustDos, mustDoCandidates, recommend, recommendWithMustDos, segmentParts, simulate, type Plan, type Run, type Segment } from "../lib/day-planner";
+import { recommendationBudgetUsed } from "../lib/day-planner/recommend";
 import { parseDopingItems, type DopingItem } from "../lib/doping-items";
 import { DAY_PLAN } from "../lib/limits";
 
@@ -713,4 +714,82 @@ it.each(["first", "last"] as const)("charges a reserve once when an optional bos
   expect(result.plan.minutes).toBe(29);
   expect(result.plan.segments[0].blocks.map((block) => block.minutes)).toEqual([29]);
   expect(picked(result.plan)).toEqual(position === "first" ? ["b0", "b1", "b2"] : ["b2", "b0", "b1"]);
+});
+
+it.each([
+  { label: "two first pins", first: [10, 10], last: [], middle: [], order: ["first0", "first1", "o0", "o3"] },
+  { label: "first and last pins", first: [10], last: [10], middle: [], order: ["first0", "o0", "o3", "last0"] },
+  { label: "two pins at each end", first: [5, 5], last: [5, 5], middle: [], order: ["first0", "first1", "o0", "o3", "last0", "last1"] },
+  { label: "an unordered pin", first: [], last: [], middle: [20], order: ["middle0", "o0", "o3"] },
+])("counts $label with recommended bosses in one free chunk", ({ first, last, middle, order }) => {
+  const pinned = [
+    ...first.map((minutes, index) => ({ id: `first${index}`, minutes, position: "first" as const })),
+    ...middle.map((minutes, index) => ({ id: `middle${index}`, minutes, position: "any" as const })),
+    ...last.map((minutes, index) => ({ id: `last${index}`, minutes, position: "last" as const })),
+  ];
+  const pins = Object.fromEntries(pinned.map(({ id, position }) => [id, position]));
+  const runs = [
+    ...pinned.map(({ id, minutes }) => run(id, "a", 1, minutes, 1, { kind: "boss" })),
+    ...[5, 5, 5, 1].map((minutes, index) => run(`o${index}`, "a", 1, minutes, 1, { kind: "boss" })),
+  ];
+  const result = recommendWithMustDos(runs, realItems, 30, pins);
+  if (!result.ok) throw new Error("Expected a recommendation");
+  expect(result.plan.minutes).toBe(26);
+  expect(segmentParts(result.plan.segments[0]).map(({ runs }) => runs.map(({ todoId }) => todoId))).toEqual([order]);
+  expect(recommendationBudgetUsed(result.plan)).toBe(27);
+});
+
+it("lets two ordered free pins use all 30 minutes", () => {
+  const runs = [run("first", "a", 1, 15, 1, { kind: "boss" }), run("last", "a", 1, 15, 1, { kind: "boss" })];
+  const result = recommendWithMustDos(runs, realItems, 30, { first: "first", last: "last" });
+  if (!result.ok) throw new Error("Expected a recommendation");
+  expect(segmentParts(result.plan.segments[0]).map(({ runs }) => runs.length)).toEqual([2]);
+  expect(result.plan.minutes).toBe(30);
+  expect(recommendationBudgetUsed(result.plan)).toBe(30);
+});
+
+it("includes the reserve in the required minutes for three free pins across ranks", () => {
+  const runs = [10, 9, 10].map((minutes, index) => run(`p${index}`, "a", 1, minutes, 1, { kind: "boss" }));
+  const pins = { p0: "first", p1: "any", p2: "last" } as const;
+  expect(recommendWithMustDos(runs, realItems, 29, pins)).toEqual({ ok: false, requiredMinutes: 30 });
+  const result = recommendWithMustDos(runs, realItems, 30, pins);
+  if (!result.ok) throw new Error("Expected a recommendation");
+  expect(segmentParts(result.plan.segments[0]).map(({ runs }) => runs.length)).toEqual([3]);
+  expect(result.plan.minutes).toBe(29);
+  expect(arrangeWithMustDos(runs, [], realItems, 29, pins)).toMatchObject({ ok: true, plan: { minutes: 29 } });
+});
+
+it("does not skip the reserve when a third free boss would force a split at 30", () => {
+  const runs = ["first", "optional", "last"].map((id) => run(id, "a", 1, 10, 1, { kind: "boss" }));
+  const pins = { first: "first", last: "last" } as const;
+  const result = recommendWithMustDos(runs, realItems, 30, pins);
+  if (!result.ok) throw new Error("Expected a recommendation");
+  expect(picked(result.plan)).toEqual(["first", "last"]);
+  const split = recommendWithMustDos(runs, realItems, 31, pins);
+  if (!split.ok) throw new Error("Expected a recommendation");
+  expect(picked(split.plan)).toEqual(["first", "optional", "last"]);
+  expect(recommendationBudgetUsed(split.plan)).toBe(31);
+});
+
+it.each([2, 3] as const)("counts a level %i pin with two bosses recommended into its block", (level) => {
+  const runs = [17, 6, 6, 1].map((minutes, index) =>
+    run(`b${index}`, "a", index ? 1 : level, minutes, 1, { kind: "boss" }));
+  const result = recommendWithMustDos(runs, realItems, 30, { b0: "first" });
+  if (!result.ok) throw new Error("Expected a recommendation");
+  expect(result.plan.minutes).toBe(29);
+  expect(result.plan.segments[0].blocks.map(({ runs }) => runs.map(({ todoId }) => todoId))).toEqual([["b0", "b1", "b2"]]);
+  expect(recommendationBudgetUsed(result.plan)).toBe(30);
+});
+
+it("does not count missions or pins of another character toward the boss total", () => {
+  const runs = [
+    run("pin-a", "a", 1, 1, 1, { kind: "boss" }),
+    run("pin-b", "b", 1, 14, 1, { kind: "boss" }),
+    run("optional", "b", 1, 14, 1, { kind: "boss" }),
+    run("mission", "b", 1, 1, 0, { kind: "mission" }),
+  ];
+  const result = recommendWithMustDos(runs, realItems, 30 + DAY_PLAN.SWITCH_MINUTES, { "pin-a": "first", "pin-b": "any" });
+  if (!result.ok) throw new Error("Expected a recommendation");
+  expect(picked(result.plan)).toEqual(["pin-a", "pin-b", "mission", "optional"]);
+  expect(recommendationBudgetUsed(result.plan)).toBe(30 + DAY_PLAN.SWITCH_MINUTES);
 });
