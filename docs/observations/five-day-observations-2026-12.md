@@ -37,3 +37,16 @@ Video times are one-second frame offsets. These are group durations, which inclu
 ### ALEPH entry text
 
 The exact Korean description entered for Day 1 is on line 7 of the [archived input script](aleph-day-01-entry.mjs.txt). This plain-text copy preserves the script used to enter the record.
+
+## Day 3
+
+- Observed on 2026-12-07 and entered and verified in the ALEPH process log on 2026-12-08 (Asia/Seoul).
+- The production diary database has one run record for 2026-12-07: Ren's hunting entry. It has no boss run records for that date. The saved daily-plan history for that date is empty.
+- Verified doping groups: 0. Mean overtime is not available because there are no verified groups. The day was before any boss group was run under the changed rule.
+- The exact Korean source-row text submitted to ALEPH is preserved below. The selected masked aggregate was `0`.
+
+### ALEPH Day 3 entry text (Korean, submitted)
+
+```text
+관찰일 2026-12-07, 입력일 2026-12-08 (한국 시간). 다이어리 DB에서 해당 날짜의 기록을 확인했다. 렌의 사냥 1건이 기록되어 있고, 보스 처치 기록과 저장된 일일 계획은 없다. 따라서 실행한 보스 계획과 검증된 도핑 묶음은 없다. 유효 묶음이 0개이므로 평균 초과 시간은 산출할 수 없다. 규칙 변경 뒤 보스 계획을 실행한 날은 아니므로, 변경 규칙에 따른 보스 묶음 결과는 아직 없다.
+```
