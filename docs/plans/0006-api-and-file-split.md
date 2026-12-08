@@ -1,6 +1,6 @@
 # Plan 0006 — JSON API for all server calls, then split large files
 
-- **Status:** API chunks A, B, C merged to `main` (`149bc7e`) and deployed 2026-12-08; file split still to do. Decision: ADR 0017.
+- **Status:** DONE. API chunks A, B, C merged to `main` (`149bc7e`) and deployed 2026-12-08; the file split of `lib/day-planner.ts` and `DayPanel.tsx` merged as `63d2b54` (`EditView.tsx`, 498 lines, was left as it is). Decision: ADR 0017. Details: `docs/history/api-account-planner-2026-12.md`.
 - **Order:** API first (behavior change, full tests), file split after (structure only).
 
 ## Route map (one chunk each, same branch)

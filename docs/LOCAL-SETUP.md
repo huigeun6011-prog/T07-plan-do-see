@@ -41,6 +41,9 @@ If `neon` asks for an organization, pass `--org-id org-polished-glitter-91829602
 - **Start:** `npm run dev -- -p 3010`, then open http://localhost:3010 . `npm run dev` refuses to start unless `NEON_BRANCH=dev`. To see the signed-in screens, sign up on the `t07-dev` branch (sign-up is open and email verification is off there) with an address that is in `ALLOWED_EMAILS`; remove the test account afterwards (see STATUS: delete the user and its rows on the dev branch only).
 - **Tests:** `npm test` (needs the dev and test addresses; the suite empties and refills the `t07-test` branch and refuses to run in a folder whose `.env.local` points at production). Never run two full runs at the same time: they share the `t07-test` branch. For a small UI change run only the touched test files (`npx vitest run <file>`) and `npm run build`.
 - **Build:** `npm run build` (the type check runs inside it).
+- **Dev schema behind the code:** if the signed-in home page shows "불러오지 못했습니다" (the page swallows the database error) after pulling new code, the `t07-dev` schema may be older than the code (for example a missing column such as `actual_seconds`). Run `npm run db:apply` in the dev worktree (additive and idempotent, refuses anything but the dev branch).
+- **Signing in locally:** pass the allowed address only as an environment variable of the dev server process (`ALLOWED_EMAILS=<throwaway address>@example.com npm run dev -- -p 3010`), never in a file. Use a throwaway account and delete it afterwards (the account deletion button in the app does it, or delete the user and its rows on the dev branch only). A browser cookie of a deleted account shows the login screen, not an error.
+- **Node:** Node 22 (22.23.5) also ran the build and the whole suite on 2026-12-08; Node 24 is what the first PC used.
 
 ## Folders (recommended layout)
 

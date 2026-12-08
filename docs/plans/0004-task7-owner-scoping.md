@@ -1,6 +1,6 @@
 # Plan 0004 — Task 7: accounts and owner scoping
 
-- **Status:** proposed (written by the Planner on 2026-12-04, waiting for the human's confirmation of the three choices at the end)
+- **Status:** IMPLEMENTED (written by the Planner on 2026-12-04, confirmed by the human the same day). Changes against this plan: Google sign-in was discarded; the JSON API of section 3 now serves every browser call, not only the evidence (ADR 0017); account deletion of section 6 deletes the auth rows directly in one transaction with the diary tables instead of calling `auth.deleteUser()`, because the managed service refuses it (ADR 0018). The evidence run of section 7 is still to do at submission time.
 - **Source of truth for grading:** `docs/TASK-7.md`. Auth decision: ADR 0013 (Neon Auth, managed Better Auth).
 
 ## 0. Decisions recommended

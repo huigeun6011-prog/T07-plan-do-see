@@ -23,7 +23,7 @@ Tests: `npm test` (needs the `dev` and `test` addresses; it refuses to run next 
 
 | Path | Contents |
 |---|---|
-| `app/` | Pages, screens and server actions (Next.js App Router), fonts in `app/fonts/` |
+| `app/` | Pages, screens and the JSON API routes in `app/api/` (Next.js App Router), fonts in `app/fonts/` |
 | `lib/` | Pure logic: time, validation, week summary, change contract, UI helpers (`lib/ui/`), screenshot recognizer (`lib/recognition/`) |
 | `db/` | Plain SQL data access (server only) and `schema.sql` |
 | `data/`, `public/maple/` | Boss catalog CSV, boss, item, doping and badge images |
