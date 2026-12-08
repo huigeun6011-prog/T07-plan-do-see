@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { deleteOwnerData } from "../db/account";
 import { applyChanges } from "../db/changes";
 import * as characters from "../db/characters";
 import * as dayPlan from "../db/day-plan";
@@ -44,6 +45,42 @@ describe("database owner access", () => {
     vi.restoreAllMocks();
     expect(unexercised).toEqual([]);
   });
+
+  it("deletes all six tables for only the requested owner and supports retries", async () => {
+    for (const owner of [OWNER_A, OWNER_B]) {
+      const { todo } = await createOwnerFixture(sql, owner);
+      await runs.uncompleteTodo(sql, owner, todo.id, day);
+      await dayPlan.confirmDayPlan(sql, owner, {
+        picks: [{ todoId: todo.id, position: 1, plannedUnits: 1 }],
+        pickSource: "own", budgetMinutes: 30,
+      }, now);
+      await runs.completeTodo(sql, owner, todo.id, now);
+    }
+
+    const a = await buildExport(sql, OWNER_A, now);
+    const b = await buildExport(sql, OWNER_B, now);
+    const counts = Object.fromEntries(Object.entries(a.tables).map(([table, rows]) => {
+      expect(rows.length, table).toBeGreaterThan(0);
+      const foreignIds = b.tables[table as keyof typeof b.tables].map((row) => row.id);
+      expect(foreignIds.length, table).toBeGreaterThan(0);
+      for (const row of rows) expect(foreignIds).not.toContain(row.id);
+      return [table, rows.length];
+    }));
+    const bBefore = await ownerSnapshot(sql, OWNER_B);
+    await expect(deleteOwnerData(sql, OWNER_A)).resolves.toEqual(counts);
+    await expect(ownerSnapshot(sql, OWNER_A)).resolves.toEqual([{
+      characters: null, entries: null, plans: null, todos: null, picks: null, runs: null,
+    }]);
+    await expect(ownerSnapshot(sql, OWNER_B)).resolves.toEqual(bBefore);
+    await expect(buildExport(sql, OWNER_B, now)).resolves.toEqual(b);
+    await expect(buildExport(sql, OWNER_A, now)).resolves.toMatchObject({
+      tables: { game_character: [], entry: [], plan: [], todo: [], plan_pick: [], run_record: [] },
+      retro: [],
+    });
+    await expect(deleteOwnerData(sql, OWNER_A)).resolves.toEqual({
+      run_record: 0, plan_pick: 0, todo: 0, plan: 0, entry: 0, game_character: 0,
+    });
+  }, 30_000);
 
   it("isolates lists and rejects foreign reads and mutations in both directions", async () => {
     const a = await createOwnerFixture(sql, OWNER_A);
