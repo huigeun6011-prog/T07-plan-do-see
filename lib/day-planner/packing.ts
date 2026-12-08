@@ -30,11 +30,12 @@ export function comparePicks(a: PickedRuns, b: PickedRuns, order: RunOrder): num
 }
 
 function subsetChoices(
-  runs: readonly UnitRun[], budget: number, exact: boolean, order: RunOrder, alreadyFree: readonly UnitRun[],
+  runs: readonly UnitRun[], budget: number, exact: boolean, order: RunOrder,
+  reserveWith: (selected: readonly UnitRun[]) => number,
 ): FreePick[] {
   if (!runs.length) return [];
-  const reserved = freeReserve(alreadyFree);
-  const reserveFor = (selected: readonly UnitRun[]) => freeReserve([...alreadyFree, ...selected]) - reserved;
+  const reserved = reserveWith([]);
+  const reserveFor = (selected: readonly UnitRun[]) => reserveWith(selected) - reserved;
   const choices = new Map<number, FreePick>();
   function keep(pick: FreePick) {
     const previous = choices.get(pick.cost);
@@ -136,13 +137,14 @@ export function chooseBlockFill(
 }
 
 export function chooseFree(
-  characters: (CharacterRuns & { alreadyFree: readonly UnitRun[] })[], budget: number, entered: ReadonlySet<string>,
+  characters: (CharacterRuns & { reserveWith: (selected: readonly UnitRun[]) => number })[],
+  budget: number, entered: ReadonlySet<string>,
   exact: ReadonlySet<string>, order: RunOrder,
 ): PickedRuns {
   // Index the frontier by budget cost, including switches, and score it by boss minutes.
   let byCost = new Map<number, PickedRuns>();
-  for (const { characterId, runs, alreadyFree } of characters) {
-    const choices = subsetChoices(runs.filter((run) => !isHigh(run)), budget, exact.has(characterId), order, alreadyFree);
+  for (const { characterId, runs, reserveWith } of characters) {
+    const choices = subsetChoices(runs.filter((run) => !isHigh(run)), budget, exact.has(characterId), order, reserveWith);
     const next = new Map(byCost);
     for (const [cost, previous] of [[0, emptyPick] as const, ...byCost]) {
       const switchCost = !entered.has(characterId) && (entered.size || previous.runs.length) ? SWITCH_MINUTES : 0;
@@ -239,4 +241,66 @@ export function freeReserve(runs: readonly UnitRun[]): number {
 
 export function packingReserve({ blocks, freeRuns }: Packing): number {
   return blocks.reduce((sum, block) => sum + runGroupReserve(block), freeReserve(freeRuns));
+}
+
+export function withPinnedPackings(
+  [first, middle, last]: readonly Packing[], optional?: Packing,
+  fillBlock: (block: UnitRun[]) => UnitRun[] = (block) => block,
+): Packing[] {
+  const boundary = first.blocks.at(-1);
+  const filled = boundary && fillBlock(boundary);
+  // If the first block reaches into the middle, all first pins must precede its fill.
+  const before = filled && filled !== boundary
+    ? [{ ...first, blocks: first.blocks.slice(0, -1) }, { blocks: [filled], freeRuns: [] }]
+    : [first];
+  return [
+    ...before, { ...middle, blocks: middle.blocks.map(fillBlock) }, ...(optional ? [optional] : []),
+    { ...last, blocks: last.blocks.map(fillBlock) },
+  ];
+}
+
+export function joinPinnedFreeParts(parts: UnitRun[][]): UnitRun[][] {
+  const joined: UnitRun[][] = [];
+  let free: UnitRun[] | undefined;
+  for (const part of parts) {
+    if (part.some(isOpener)) {
+      joined.push(part);
+      free = undefined;
+    } else {
+      if (!free) joined.push(free = []);
+      free.push(...part);
+    }
+  }
+  return joined;
+}
+
+export function orderedFreeGroups(runs: readonly UnitRun[]) {
+  const groups: { runs: UnitRun[]; reserve: number }[] = [];
+  let minutes = 0;
+  let bosses = 0;
+  for (const run of runs) {
+    let group = groups.at(-1);
+    const nextMinutes = minutes + run.unitMinutes;
+    const nextBosses = bosses + bossUnits(run);
+    if (!group || nextMinutes > groupCap(nextBosses)) {
+      // Charge a reserve when it is what pushes a run out of the current stretch.
+      // Otherwise three bosses totaling exactly 30 could escape it by splitting 2 + 1.
+      if (group && nextMinutes <= BLOCK_MINUTES) group.reserve = groupReserve(nextBosses);
+      group = { runs: [], reserve: 0 };
+      groups.push(group);
+      minutes = 0;
+      bosses = 0;
+    }
+    group.runs.push(run);
+    minutes += run.unitMinutes;
+    bosses += bossUnits(run);
+    group.reserve = groupReserve(bosses);
+  }
+  return groups;
+}
+
+export function pinnedPartsReserve(parts: UnitRun[][]): number {
+  return joinPinnedFreeParts(parts).reduce((reserve, part) =>
+    reserve + (part.some(isOpener) ? runGroupReserve(part) :
+      orderedFreeGroups(part).reduce((sum, group) => sum + group.reserve, 0)), 0);
 }
