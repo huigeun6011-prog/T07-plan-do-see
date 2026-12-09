@@ -13,6 +13,7 @@ export const matrix = {
   "entry-limits": ["checkBossSlots", "lockBossCharacters"],
   export: ["buildExport", "buildResponse"],
   improvement: ["saveImprovement", "getImprovement", "removeImprovement", "listPlansNeedingRetro"],
+  observation: ["loadObservation"],
   plans: [
     "ensurePeriodPlan", "generateTodos", "ensureCurrentPlans", "createEventPlan",
     "editPlan", "getPlan", "getPlanHistory", "listPlans",
