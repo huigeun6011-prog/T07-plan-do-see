@@ -70,11 +70,11 @@ function endTime(run: Run): number | undefined {
 }
 
 function duration(runs: Run[]): number | null {
-  if (runs.length === 1 && runs[0].actual_seconds !== null) return runs[0].actual_seconds;
+  if (runs.length === 1 && runs[0].actual_seconds !== null) return Math.round(runs[0].actual_seconds);
   const starts = runs.flatMap((run) => startTime(run) ?? []);
   const ends = runs.flatMap((run) => endTime(run) ?? []);
   if (starts.length !== runs.length || ends.length !== runs.length) return null;
-  return (Math.max(...ends) - Math.min(...starts)) / 1000;
+  return Math.round((Math.max(...ends) - Math.min(...starts)) / 1000);
 }
 
 function assessGroup(date: string, picks: Pick[], runs: Run[], label: string): Group {
@@ -124,14 +124,14 @@ function databaseGroups(date: string, versions: Version[], picksByPlan: Map<stri
 
 function summarize(groups: Group[]) {
   let count = 0;
-  let totalMilliseconds = 0;
+  let total = 0;
   for (const { overtime } of groups) {
     if (overtime === null) continue;
     count++;
-    totalMilliseconds += Math.round(overtime * 1000);
+    total += overtime;
   }
-  const meanTenths = count ? Math.round(totalMilliseconds / (100 * count)) : null;
-  return { count, total: totalMilliseconds / 1000, mean: meanTenths === null ? null : (meanTenths / 10).toFixed(1) };
+  const meanTenths = count ? Math.round(total * 10 / count) : null;
+  return { count, total, mean: meanTenths === null ? null : (meanTenths / 10).toFixed(1) };
 }
 
 export function computeObservation(range: ObservationRange, rows: ObservationRows) {

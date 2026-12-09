@@ -97,13 +97,31 @@ it("includes empty days and matches the experiment hand totals", () => {
   expect(report.all).toEqual({ count: 7, total: 1497, mean: "213.9" });
 });
 
-it("sums fractional overtime before rounding the mean and accepts a start at confirmation", () => {
+it("rounds single-boss durations before summing and rounds a midpoint mean up", () => {
   const result = computeObservation({ from: day3, to: day3 }, {
     versions: [version("old", day3, "19:00:00"), version("new", day3, "20:00:00")],
-    picks: [pick("old", "a", 1, 2), pick("new", "a", 1, 1), pick("new", "b", 2, 1)],
-    runs: [run(day3, "a", "20:00:00", "20:01:00.350"), run(day3, "b", "21:00:00", "21:01:00.350")],
+    picks: [pick("old", "a", 1, 2), pick("new", "a", 1, 1), pick("new", "b", 2, 1), pick("new", "c", 3, 1), pick("new", "d", 4, 1)],
+    runs: [
+      run(day3, "a", "20:00:00", "20:01:00.500"), run(day3, "b", "21:00:00", "21:01:00.350"),
+      run(day3, "c", "22:00:00", "22:01:00"), run(day3, "d", "23:00:00", "23:01:00"),
+    ],
   });
-  expect(result.all).toEqual({ count: 2, total: 0.7, mean: "0.4" });
+  expect(result.days[0].groups.map(({ actual }) => actual)).toEqual([61, 60, 60, 60]);
+  expect(result.all).toEqual({ count: 4, total: 1, mean: "0.3" });
+});
+
+it("adds whole overtime seconds when multi-boss spans include milliseconds", () => {
+  const runs = rows.runs.map((record) => {
+    if (record.todo_id === "d") return { ...record, ended_at: time(day4, "22:10:16.057") };
+    if (record.todo_id === "group-5") return { ...record, ended_at: time(day5, "21:22:36.191") };
+    return record;
+  });
+  const result = computeObservation(OBSERVATION_RANGE, { ...rows, runs });
+  expect(result.days[3].groups[0]).toMatchObject({ actual: 1858, overtime: 58 });
+  expect(result.days[4].groups[1]).toMatchObject({ actual: 3127, overtime: 1327 });
+  expect(result.before).toEqual({ count: 4, total: 112, mean: "28.0" });
+  expect(result.after).toEqual({ count: 3, total: 1385, mean: "461.7" });
+  expect(result.all).toEqual({ count: 7, total: 1497, mean: "213.9" });
 });
 
 it("accepts stored single-boss seconds without timestamps", () => {

@@ -11,14 +11,6 @@ import "./observation.css";
 export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false, follow: false } };
 
-function groupSeconds(seconds: number | null) {
-  return seconds === null ? "–" : Math.round(seconds);
-}
-
-function totalSeconds(seconds: number) {
-  return seconds.toLocaleString("ko-KR", { maximumFractionDigits: 3, useGrouping: false });
-}
-
 export default async function Observation({ searchParams }: {
   searchParams: Promise<{ from?: string | string[]; to?: string | string[] }>;
 }) {
@@ -67,7 +59,7 @@ export default async function Observation({ searchParams }: {
                   {groups.map((group, index) => (
                     <tr key={index} className={group.exclusion ? "pd-dim" : undefined}>
                       <th scope="row">{group.label}</th><td>{group.bosses.join(", ") || "–"}</td><td>{group.planned}</td>
-                      <td>{groupSeconds(group.actual)}</td><td>{groupSeconds(group.overtime)}</td><td>{group.source}</td>
+                      <td>{group.actual ?? "–"}</td><td>{group.overtime ?? "–"}</td><td>{group.source}</td>
                       <td>{group.exclusion ? <>제외 · {group.exclusion.label} ({group.exclusion.code})</> : "검증"}</td>
                     </tr>
                   ))}
@@ -76,7 +68,7 @@ export default async function Observation({ searchParams }: {
             </div>
             <p className="pd-sum">
               <span>검증 {summary.count}개</span>
-              <span>합계 {totalSeconds(summary.total)}초</span>
+              <span>합계 {summary.total}초</span>
               <span>평균 {summary.mean === null ? "산출 불가" : `${summary.mean}초`}</span>
             </p>
           </section>
@@ -92,7 +84,7 @@ export default async function Observation({ searchParams }: {
                 {summaries.map(([label, summary]) => (
                   <tr key={label}>
                     <th scope="row">{label}</th><td>{summary.count}</td>
-                    <td>{totalSeconds(summary.total)}</td><td>{summary.mean ?? "산출 불가"}</td>
+                    <td>{summary.total}</td><td>{summary.mean ?? "산출 불가"}</td>
                   </tr>
                 ))}
               </tbody>
