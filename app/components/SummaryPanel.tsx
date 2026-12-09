@@ -36,7 +36,7 @@ function RingTile({ s, selected, grown, onSelect }: { s: PeriodSummary; selected
         <span className="pd-rc" aria-hidden="true">
           {!all && <span className="pd-rl">남은 시간</span>}
           {!all && <span className="pd-rbig">{left}</span>}
-          <span className="pd-rsub" data-done={all ? "1" : undefined}>{Math.round(p * 1000) / 10}% 완료</span>
+          <span className="pd-rsub" data-done={all ? "1" : undefined}>{Math.round(p * 1000) / 10}%{!all && " 완료"}</span>
         </span>
       </span>
       <span className="pd-inc" aria-hidden="true">{formatMesoOk(s.totals.confirmedMeso)}</span>
