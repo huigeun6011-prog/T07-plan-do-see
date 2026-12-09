@@ -68,3 +68,25 @@ The exact Korean description entered for Day 1 is on line 7 of the [archived inp
 ```text
 관찰일 2026-12-07, 입력일 2026-12-08 (한국 시간). 다이어리 DB에서 해당 날짜의 기록을 확인했다. 렌의 사냥 1건이 기록되어 있고, 보스 처치 기록과 저장된 일일 계획은 없다. 따라서 실행한 보스 계획과 검증된 도핑 묶음은 없다. 유효 묶음이 0개이므로 평균 초과 시간은 산출할 수 없다. 규칙 변경 뒤 보스 계획을 실행한 날은 아니므로, 변경 규칙에 따른 보스 묶음 결과는 아직 없다.
 ```
+
+## Day 4
+
+- Observed on 2026-12-08 and entered and verified in the ALEPH process log on 2026-12-09 (Asia/Seoul). After the entry the process list showed six records (`4일차 · 2026-12-09`) and the page said that the Day 4 record was saved.
+- The diary database showed two plan versions: version 1 (confirmed 20:52, recommended) and version 2 (confirmed 22:23, own), the second after the first group had finished. Planned durations come from version 1, the version confirmed before the group started.
+- Group 1 (two bosses, 13 plus 17 minutes, planned 1800 seconds): first run started 21:39:18 and the last cleared run ended 22:10:16, 1858 seconds including 31 seconds between the two runs. Overtime 58 seconds. The player confirmed that both planned bosses were defeated.
+- Group 2 (five bosses on another character, planned 29 minutes) was planned but not run because only about 22 minutes of the day were left; it is excluded as not executed. Two clears outside any plan version (340 and 227 seconds) are not groups and are not counted.
+- Verified groups: 1. Total overtime: 58 seconds. Mean: **58.0 seconds per group**. Excluded groups: 1. The only verified group had two bosses, so the 30-minute limit applied; no verified group so far ran under the 29-minute limit for three or more bosses.
+- The ALEPH field took the masked aggregate `1-4`.
+
+### ALEPH Day 4 entry text (Korean, submitted)
+
+```text
+관찰일 2026-12-08, 입력일 2026-12-09 (한국 시간).
+계획 규칙: 보스 1~2마리 묶음은 최대 30분, 3마리 이상 묶음은 최대 29분. 지표: 검증된 도핑 묶음당 평균 초과 시간(초).
+초과 시간은 max(0, 실제 시간(초) - 계획 시간(초))으로 계산한다.
+검증된 묶음: 1개. 계획 / 실제 / 초과 시간(초): 1800 / 1858 / 58.
+초과 시간 합계: 58초. 평균: 58 / 1 = 58.0초.
+제외한 묶음: 1개. 보스 5마리(계획 29분) 묶음을 계획했지만 시간이 부족해 실행하지 못했다. 계획에 없던 보스 2건은 묶음이 아니어서 집계하지 않았다.
+계획 시간은 묶음을 시작하기 전(20:52)에 확정한 버전을 기준으로 했고, 이후 22:23의 계획 수정은 반영하지 않았다.
+이날 검증된 묶음은 보스 2마리라 30분 기준이 적용되었고, 3마리 이상 묶음의 29분 규칙이 적용된 검증 묶음은 아직 없다.
+```
