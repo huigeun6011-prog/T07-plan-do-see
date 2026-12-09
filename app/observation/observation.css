@@ -1,0 +1,7 @@
+.pd-observation { padding-top: 16px; }
+.pd-observation .pd-stack { grid-template-columns: minmax(0, 1fr); }
+.pd-observation .pd-card { grid-template-columns: minmax(0, 1fr); }
+.pd-observation-scroll { overflow-x: auto; }
+.pd-observation-scroll .pd-table { min-width: 34rem; }
+.pd-observation-scroll th { white-space: nowrap; }
+.pd-observation .pd-sum { flex-wrap: wrap; gap: 4px 16px; }

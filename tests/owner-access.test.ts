@@ -7,6 +7,7 @@ import * as entries from "../db/entries";
 import * as limits from "../db/entry-limits";
 import { buildExport, buildResponse } from "../db/export";
 import * as improvement from "../db/improvement";
+import { loadObservation } from "../db/observation";
 import * as plans from "../db/plans";
 import * as register from "../db/register";
 import { lockRegistrationTodos, syncRecurringTodos } from "../db/registration-sync";
@@ -268,6 +269,10 @@ describe("database owner access", () => {
       const history = await dayPlan.getDayPlanHistory(sql, owner, day);
       expect(history.map(({ plan, picks }) => [plan.id, picks.map(({ todo_id }) => todo_id)]))
         .toEqual([[own.daily.id, [own.todo.id]]]);
+      const observation = await loadObservation(sql, owner, { from: day, to: day });
+      expect(observation.versions.map(({ id }) => id)).toEqual([own.daily.id]);
+      expect(observation.picks.map(({ todo_id }) => todo_id)).toEqual([own.todo.id]);
+      expect(observation.runs.map(({ todo_id }) => todo_id)).toEqual([own.todo.id]);
       await expect(dayPlan.setPickMissReason(sql, owner, other.daily.id, other.todo.id, "Changed"))
         .rejects.toMatchObject({ field: "plan_id" });
       await expect(dayPlan.setPickMissReason(sql, owner, own.daily.id, other.todo.id, "Changed"))
