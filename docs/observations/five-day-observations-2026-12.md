@@ -90,3 +90,26 @@ The exact Korean description entered for Day 1 is on line 7 of the [archived inp
 계획 시간은 묶음을 시작하기 전(20:52)에 확정한 버전을 기준으로 했고, 이후 22:23의 계획 수정은 반영하지 않았다.
 이날 검증된 묶음은 보스 2마리라 30분 기준이 적용되었고, 3마리 이상 묶음의 29분 규칙이 적용된 검증 묶음은 아직 없다.
 ```
+
+## Day 5
+
+- Observed on 2026-12-09 and entered in the ALEPH process log on 2026-12-10 (Asia/Seoul). After the entry the page said that the Day 5 record was saved and the process list showed seven records.
+- The diary database showed one daily plan version (own picks, confirmed 19:45), saved before any group started and not revised.
+- Group 1 (one boss, planned 1200 seconds): first run started 21:30:03, cleared 21:46:49, 1006 seconds. Overtime 0 seconds.
+- Group 2 (six bosses on another character, planned 14 + 10 + 1 + 1 + 1 + 3 = 30 minutes = 1800 seconds): first run started 20:30:29, last cleared run ended 21:22:36, 3127 seconds. Overtime 1327 seconds. The span contains six clears of bosses that were not in this group (the same character's other weekly bosses), and the last two group bosses were cleared after 21:20. The plan was a manual one, so the 29-minute limit for three or more bosses was not applied. The player chose to record the value by the plan 0005 definition and to state these reasons in the entry.
+- Verified groups: 2. Total overtime: 1327 seconds. Mean: **663.5 seconds per group**. Excluded groups: 0. Runs without timestamps (manual completions) are not groups.
+- The player was not asked a separate question about whether every planned boss was defeated; all run records were marked done and the player approved the draft.
+- The ALEPH field took the masked aggregate `1-4`.
+
+### ALEPH Day 5 entry text (Korean, submitted)
+
+```text
+관찰일 2026-12-09, 입력일 2026-12-10 (한국 시간).
+계획 규칙: 보스 1~2마리 묶음은 최대 30분, 3마리 이상 묶음은 최대 29분. 지표: 검증된 도핑 묶음당 평균 초과 시간(초).
+초과 시간은 max(0, 실제 시간(초) - 계획 시간(초))으로 계산한다.
+검증된 묶음: 2개. 계획 / 실제 / 초과 시간(초): 1200 / 1006 / 0, 1800 / 3127 / 1327.
+초과 시간 합계: 1327초. 평균: 1327 / 2 = 663.5초.
+제외한 묶음: 0개.
+두 번째 묶음은 보스 6마리였지만 직접 짠 계획이라 29분 규칙이 적용되지 않고 30분으로 계획되었다. 실제 시간은 묶음의 첫 보스 시작부터 마지막 보스 처치까지이며, 그 사이에 같은 캐릭터의 묶음 밖 보스 6마리를 처치한 시간이 포함되어 있다.
+계획 시간은 묶음을 시작하기 전(19:45)에 확정한 버전을 기준으로 했고, 이후 계획 수정은 없었다.
+```
