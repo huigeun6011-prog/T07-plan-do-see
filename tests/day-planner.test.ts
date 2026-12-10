@@ -127,7 +127,7 @@ it("opens the longer full-doping boss in the worked example and derives all drin
   expect(plan.segments.map((segment) => [
     segment.characterId, segment.startMinute, segment.blocks[0].level, segment.blocks[0].minutes,
   ])).toEqual([["가", 0, 3, 30], ["나", 31, 2, 25]]);
-  expect(picked(plan)).toEqual(["가2", "가4", "나1", "나3", "나2"]);
+  expect(picked(plan)).toEqual(["가4", "가2", "나3", "나1", "나2"]);
   const initialCollector = [
     "챔피언의 가호", "콜렉터의 영약", "영웅의 메아리", "명예의 영약", "전설의 영웅 비약", "세이람의 영약",
     "반짝이는 빨간 별", "유니온의 힘", "VIP 버프 능력치",
@@ -192,7 +192,7 @@ it("allows 30 minutes for a single boss and excludes missions from the boss coun
   ], [], 30);
   expect(mixed.segments[0].blocks[0]).toMatchObject({
     minutes: 30, capacityMinutes: 30, fill: 1,
-    runs: [{ todoId: "boss" }, { todoId: "opener" }, { todoId: "mission" }],
+    runs: [{ todoId: "opener" }, { todoId: "boss" }, { todoId: "mission" }],
   });
 });
 
@@ -239,7 +239,7 @@ it("counts consecutive free bosses and resets at a mission or character switch",
   ]);
 });
 
-it("uses grouped knapsack when everything is free of doping and excludes completed units", () => {
+it("uses grouped knapsack when everything is free of doping, prefers the longer boss at equal minutes and excludes completed units", () => {
   const runs = [
     run("expensive", "a", "base", 10, 50),
     run("value-a", "a", "쌀먹", 5, 30),
@@ -247,8 +247,8 @@ it("uses grouped knapsack when everything is free of doping and excludes complet
     run("completed", "b", 1, 1, 100, { units: 0 }),
   ];
   const plan = recommend(runs, realItems, 10);
-  expect(picked(plan)).toEqual(["value-a", "value-b"]);
-  expect(plan).toMatchObject({ minutes: 10, meso: 60 });
+  expect(picked(plan)).toEqual(["expensive"]);
+  expect(plan).toMatchObject({ minutes: 10, meso: 50 });
   for (const segment of plan.segments) {
     expect(segment.blocks).toEqual([]);
     expect(simulate(segment, realItems)).toEqual([]);
@@ -395,7 +395,7 @@ it("keeps active items between blocks of the same character and orders the short
     run("first", "a", 3, 10, 10), run("second", "a", 3, 12, 10), run("low", "a", 1, 8, 0),
     run("collector", "a", 2, 25, 10),
   ], items);
-  expect(picked(plan)).toEqual(["first", "second", "low", "collector"]);
+  expect(picked(plan)).toEqual(["second", "first", "low", "collector"]);
   expect(timeline(plan.segments[0], items)).toEqual({
     0: ["short", "long", "full"], 8: ["short"], 16: ["short"], 30: ["short"], 38: ["short"], 46: ["short"], 54: ["short"],
   });
@@ -449,7 +449,7 @@ it("keeps the third boss out of a full-doping block when it would reach 30 minut
   ];
   const plan = recommend(runs, [], 30);
   expect(plan.segments[0].blocks).toMatchObject([{ level: 3, minutes: 25, capacityMinutes: 30 }]);
-  expect(picked(plan)).toEqual(["full-10", "full-15", "low-5"]);
+  expect(picked(plan)).toEqual(["full-15", "full-10", "low-5"]);
   expect(recommend(runs, [], 30)).toEqual(plan);
 });
 
@@ -481,7 +481,7 @@ it("fills lower-level slack to 29 by minutes, then meso and todo order", () => {
   ];
   expect(picked(recommend(runs, [], 30))).toEqual(["opener", "shorter-fill", "z-one-minute"]);
   expect(picked(recommend(runs.filter((entry) => entry.todoId !== "z-one-minute"), [], 30)))
-    .toEqual(["opener", "a-low-3", "low-6"]);
+    .toEqual(["opener", "low-6", "a-low-3"]);
 });
 
 it("chooses the fullest free subset across characters, then uses meso and stable order", () => {
@@ -601,7 +601,7 @@ it("keeps all first pins ahead of a filler when a pinned character has a block a
     run("filler", "a", 3, 4, 1, boss), run("b-free", "b", 1, 4, 1, boss),
   ], [], 31, { limbo: "first", "a-free": "first", "b-free": "first" });
   if (!result.ok) throw new Error("Expected a recommendation");
-  expect(picked(result.plan)).toEqual(["b-free", "a-free", "limbo", "filler"]);
+  expect(picked(result.plan)).toEqual(["b-free", "limbo", "a-free", "filler"]);
   expect(result.plan).toMatchObject({ minutes: 30, warnings: [] });
 });
 
@@ -635,7 +635,7 @@ it("keeps level, opener length and same-level fill ahead of meso in the greedy f
     ...Array.from({ length: DAY_PLAN.MAX_RECOMMEND_RUNS }, (_, index) =>
       run(`free-${index}`, "a", 1, 12, 1000)),
   ];
-  expect(picked(recommend(runs, [], 30))).toEqual(["full-12", "full-18"]);
+  expect(picked(recommend(runs, [], 30))).toEqual(["full-18", "full-12"]);
 });
 
 it("orders blocks above the permutation cap by descending level", () => {
@@ -792,4 +792,19 @@ it("does not count missions or pins of another character toward the boss total",
   if (!result.ok) throw new Error("Expected a recommendation");
   expect(picked(result.plan)).toEqual(["pin-a", "pin-b", "mission", "optional"]);
   expect(recommendationBudgetUsed(result.plan)).toBe(30 + DAY_PLAN.SWITCH_MINUTES);
+});
+
+// Longest boss first: each 30-minute block takes the longest boss that still fits, and runs inside a block go longest first.
+const bossSet = [
+  ["1흉성", 18], ["2힐라", 1], ["3듄켈", 1], ["4세렌", 3], ["5카링", 6], ["6스우", 14], ["7칼로스", 8], ["8벨로나", 7],
+] as const;
+const bossRuns = (names: number) => bossSet.slice(0, names).map(([id, minutes], i) => run(id, "a", 3, minutes, (minutes + i) * MESO_PER_EOK));
+const minutesOf = (plan: Plan) => plan.segments.flatMap((segment) => segmentParts(segment).map((part) => part.runs.map((r) => r.unitMinutes)));
+
+it.each([[[]], [realItems]])("orders a 30-minute block longest first", (items) => {
+  expect(minutesOf(recommend(bossRuns(5), items, 30))).toEqual([[18, 6, 3, 1, 1]]);
+});
+
+it.each([[[]], [realItems]])("fills each block with the longest boss that fits", (items) => {
+  expect(minutesOf(recommend(bossRuns(8), items, 60))).toEqual([[18, 8, 3], [14, 7, 6, 1, 1]]);
 });

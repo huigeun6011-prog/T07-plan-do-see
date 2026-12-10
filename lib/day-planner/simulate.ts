@@ -1,7 +1,7 @@
 import { DOPING_LEVELS } from "../doping";
 import type { DopingItem } from "../doping-items";
 import { DAY_PLAN } from "../limits";
-import { byTodo, isHigh, isOpener, segmentParts, sumMinutes } from "./metrics";
+import { byLongest, isHigh, isOpener, segmentParts, sumMinutes } from "./metrics";
 import type { DrinkStep, Level, Segment, UnitRun } from "./types";
 
 const { BLOCK_MINUTES, UNKNOWN_ITEM_MINUTES, MAX_BLOCK_PERMUTATION_RUNS } = DAY_PLAN;
@@ -55,7 +55,7 @@ export function simulate(segment: Segment, items: readonly DopingItem[]): DrinkS
 }
 
 export function orderBlock(runs: readonly UnitRun[], items: ActiveItem[], expires: number[], start: number): UnitRun[] {
-  const sorted = runs.slice().sort((a, b) => b.level - a.level || Number(isOpener(b)) - Number(isOpener(a)) || byTodo(a, b));
+  const sorted = runs.slice().sort((a, b) => b.level - a.level || Number(isOpener(b)) - Number(isOpener(a)) || byLongest(a, b));
   if (sorted.length > MAX_BLOCK_PERMUTATION_RUNS) return sorted;
   // A long boss owns its chain. Any low runs in its last block follow it.
   const long = sorted.find((run) => isOpener(run) && run.unitMinutes > BLOCK_MINUTES);
@@ -76,7 +76,7 @@ export function orderBlock(runs: readonly UnitRun[], items: ActiveItem[], expire
       if (order[i].level !== best[i].level) return tieRank(order[i]) < tieRank(best[i]);
     }
     for (let i = 0; i < order.length; i++) {
-      const byId = byTodo(order[i], best[i]);
+      const byId = byLongest(order[i], best[i]);
       if (byId) return byId < 0;
     }
     return false;

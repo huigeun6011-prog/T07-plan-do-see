@@ -1,5 +1,5 @@
 import { DAY_PLAN } from "../limits";
-import { baseBlockCount, bossUnits, byTodo, countBossUnits, groupCap, isHigh, isOpener, largestHigh, sumMinutes, topLevel } from "./metrics";
+import { baseBlockCount, bossUnits, byLongest, byTodo, countBossUnits, groupCap, isHigh, isOpener, largestHigh, sumMinutes, topLevel } from "./metrics";
 import type { CharacterRuns, Packing, UnitRun } from "./types";
 
 const { BLOCK_MINUTES, MULTI_BOSS_BLOCK, MIN_BLOCK_FILL, SWITCH_MINUTES } = DAY_PLAN;
@@ -24,9 +24,19 @@ export function compareRunOrder(a: readonly UnitRun[], b: readonly UnitRun[], or
   return 0;
 }
 
+// At equal minutes the pick holding the longer bosses wins: the longest boss that fits goes in first.
+function compareLongest(a: readonly UnitRun[], b: readonly UnitRun[]): number {
+  const x = a.slice().sort(byLongest);
+  const y = b.slice().sort(byLongest);
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    if (x[i].unitMinutes !== y[i].unitMinutes) return y[i].unitMinutes - x[i].unitMinutes;
+  }
+  return 0;
+}
+
 export function comparePicks(a: PickedRuns, b: PickedRuns, order: RunOrder): number {
   // With equal run minutes, comparing meso also compares meso per minute.
-  return b.minutes - a.minutes || b.meso - a.meso || compareRunOrder(a.runs, b.runs, order);
+  return b.minutes - a.minutes || compareLongest(a.runs, b.runs) || b.meso - a.meso || compareRunOrder(a.runs, b.runs, order);
 }
 
 function subsetChoices(
@@ -82,7 +92,7 @@ function subsetChoices(
 }
 
 function compareFills(a: BlockFill, b: BlockFill, order: RunOrder): number {
-  return b.same.minutes - a.same.minutes || comparePicks(a.lower, b.lower, order) ||
+  return b.same.minutes - a.same.minutes || compareLongest(a.same.runs, b.same.runs) || comparePicks(a.lower, b.lower, order) ||
     compareRunOrder(a.same.runs, b.same.runs, order);
 }
 
