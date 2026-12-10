@@ -5,7 +5,7 @@
 
 ## Context
 
-Task 7 (`docs/TASK-7.md`) adds sign-up, login, logout, session handling and per-account access control to the task 6 diary. The submission must state which method was chosen (direct implementation, library or authentication service), why, and which alternatives were considered and rejected (T07-C91 to C93, C101 to C107). The app already runs on Next.js on Vercel with Neon Postgres, and users must own their rows: an owner column on every record and an owner check on every read, update and delete (cards 3 and 4).
+Task 7 added sign-up, login, logout, session handling and per-account access control to the task 6 diary. The submission must state which method was chosen (direct implementation, library or authentication service), why, and which alternatives were considered and rejected (T07-C91 to C93, C101 to C107). The app already runs on Next.js on Vercel with Neon Postgres, and users must own their rows: an owner column on every record and an owner check on every read, update and delete (cards 3 and 4).
 
 ## Decision
 
@@ -29,4 +29,4 @@ The sign-in and sign-up screens are written in the project's own design (not a p
 - JWTs from Neon Auth last 15 minutes and are not revoked at sign-out; the app therefore checks the server session on every request instead of trusting a JWT alone (T07-C109, C114).
 - Auth state branches with the database: each branch (`t07-dev`, `t07-test`, `t07-production`) has its own users and its own base URL. Enabling it is per branch.
 - Google needs the owner's own OAuth app for production; the shared development credentials are enough for testing.
-- `neon.ts` still carries a branch policy that auto-expires new branches after 7 days when `neon deploy` or `neon checkout` creates them: do not use those commands for this project, and remove the policy before relying on them.
+- `neon.ts` (a branch policy that auto-expired new branches after 7 days) was removed in 2026-12; do not rely on `neon deploy` or `neon checkout` configuration in this project.

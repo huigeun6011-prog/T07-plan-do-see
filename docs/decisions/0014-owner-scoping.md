@@ -5,7 +5,7 @@
 
 ## Context
 
-The task 6 diary had no owner concept: one user, a public link. Task 7 (`docs/TASK-7.md`, cards 3 and 4) needs every record to belong to one account, reads, updates and deletes of another account's rows to be rejected in both directions, list responses never to contain foreign rows, and the rejection to be traceable to a source location. The plan is `docs/plans/0004-task7-owner-scoping.md` (Planner, reviewed by Reviewer-Claude on 2026-12-04).
+The task 6 diary had no owner concept: one user, a public link. Task 7 needed every record to belong to one account, reads, updates and deletes of another account's rows to be rejected in both directions, list responses never to contain foreign rows, and the rejection to be traceable to a source location. The plan is (Planner, reviewed by Reviewer-Claude on 2026-12-04).
 
 ## Decision
 
@@ -27,4 +27,4 @@ The task 6 diary had no owner concept: one user, a public link. Task 7 (`docs/TA
 - Every new database function must take the owner and get a matrix entry, or the registry test fails.
 - Known limit: `LOCK TABLE entry IN SHARE ROW EXCLUSIVE MODE` in the bulk registration is table-wide, so one account's bulk import blocks other accounts' entry writes (availability only; parked).
 - `contracts/pds-schema-v2.json` declares `owner_id` NOT NULL as the final state while the schema leaves it nullable until the claim is done (documented in the contract).
-- Server actions cannot show 403 or 404; the graded evidence needs the JSON API of plan 0004 section 3 (not built yet).
+- Server actions cannot show 403 or 404; the graded evidence needs the JSON API (built, ADR 0017).

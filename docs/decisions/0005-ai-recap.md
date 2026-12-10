@@ -1,6 +1,6 @@
 # 0005 — AI recap through the Anthropic API, on a button, server-side only
 
-- **Status:** accepted (built last; the human's API key is not entered yet)
+- **Status:** accepted but NOT built; parked (maintenance mode, 2026-12-10)
 - **Date:** 2026-11-26
 
 ## Context

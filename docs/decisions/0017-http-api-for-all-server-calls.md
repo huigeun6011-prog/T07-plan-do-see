@@ -18,4 +18,4 @@ Every call from the browser to the server that reads or changes diary data is an
 
 ## Consequences
 
-Status codes and bodies are testable at HTTP level (route tests and curl evidence). The client needs a small `fetch` wrapper with the same result shape the screens use today. Server rendering of the first screen is unchanged. A route registry test replaces `tests/server-action-ownership.test.ts`: every `route.ts` handler must call `requireOwner()` before its work. Plan: `docs/plans/0006-api-and-file-split.md`. Extends plan 0004 section 3.
+Status codes and bodies are testable at HTTP level (route tests and curl evidence). The client needs a small `fetch` wrapper with the same result shape the screens use today. Server rendering of the first screen is unchanged. A route registry test replaces `tests/server-action-ownership.test.ts`: every `route.ts` handler must call `requireOwner()` before its work. Plan:. Extends  section 3.

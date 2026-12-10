@@ -1,6 +1,6 @@
 # 0009 — Daily plan: kind `daily`, picks over weekly todos, immutable
 
-- **Status:** accepted (human decisions of 2026-12-02; design in `docs/plans/0003-daily-plan-and-doping.md`; nothing was built when this was written)
+- **Status:** accepted (human decisions of 2026-12-02; nothing was built when this was written)
 - **Date:** 2026-12-02
 
 The one-confirm rule and the C08 evidence path were superseded by [0012 — Daily plan revisions](0012-daily-plan-revisions.md).

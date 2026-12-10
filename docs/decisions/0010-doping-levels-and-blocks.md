@@ -1,6 +1,6 @@
 # 0010 — Doping levels, 30-minute blocks and the day planner's rules
 
-- **Status:** accepted for the first version (human decisions of 2026-12-02; the assumptions A2-A4 of plan 0003 run on their defaults and are tunable constants)
+- **Status:** accepted for the first version (human decisions of 2026-12-02; the assumptions A2-A4 run on their defaults and are tunable constants)
 - **Date:** 2026-12-02
 
 ## Context

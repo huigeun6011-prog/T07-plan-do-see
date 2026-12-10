@@ -5,7 +5,7 @@
 
 ## Context
 
-The redesigned week screen (docs/design/week-redesign-brief.md) lets the owner give each character a color: ten pastel tones, shown as the card border and in the chart. The color must survive a refresh and a device change, so it needs a place in the database. The screen also shows MapleStory boss, crystal and cube images; the app can only serve files under `public/`.
+The redesigned week screen lets the owner give each character a color: ten pastel tones, shown as the card border and in the chart. The color must survive a refresh and a device change, so it needs a place in the database. The screen also shows MapleStory boss, crystal and cube images; the app can only serve files under `public/`.
 
 ## Decision
 

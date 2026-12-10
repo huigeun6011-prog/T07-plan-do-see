@@ -5,7 +5,7 @@
 
 ## Context
 
-Task 7 (T07-C134) asks that deleting the account also deletes the owner's data, or that the screen says so. The data part is ours. The sign-in account lives in the managed Neon Auth schema (`neon_auth`, ADR 0013). The self-service `delete-user` endpoint of the SDK answers 404 on the managed service: it is not enabled and there is no setting to enable it (checked with `neon neon-auth config` and `plugins list`). The only supported delete is the admin API (`neon neon-auth user delete`), which needs a Neon API key that can manage the whole project; that key must not live in the app.
+Task 7 asked that deleting the account also deletes the owner's data, or that the screen says so. The data part is ours. The sign-in account lives in the managed Neon Auth schema (`neon_auth`, ADR 0013). The self-service `delete-user` endpoint of the SDK answers 404 on the managed service: it is not enabled and there is no setting to enable it (checked with `neon neon-auth config` and `plugins list`). The only supported delete is the admin API (`neon neon-auth user delete`), which needs a Neon API key that can manage the whole project; that key must not live in the app.
 
 Sign-up is closed on production, so deleting the real owner's account means the owner cannot sign in again unless sign-up is reopened.
 

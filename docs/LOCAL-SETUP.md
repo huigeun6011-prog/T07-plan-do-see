@@ -59,11 +59,10 @@ If `neon` asks for an organization, pass `--org-id org-polished-glitter-91829602
 
 ## Production data steps (human's OK each time)
 
-The schema is applied with `npm run db:apply:production` from the main folder with `DATABASE_URL_UNPOOLED` (direct address of `t07-production`) and `NEON_BRANCH=production` in `.env.local`; remove those two lines again afterwards. The claim script is `npm run db:claim -- --user-id <id>` (dry run first, then `--apply`; production also needs the flag `--i-know-this-is-the-real-data`). Details: `docs/plans/0004-task7-owner-scoping.md` section 5 and ADR 0014. Download `/export` while signed in before any such change.
+The schema is applied with `npm run db:apply:production` from the main folder with `DATABASE_URL_UNPOOLED` (direct address of `t07-production`) and `NEON_BRANCH=production` in `.env.local`; remove those two lines again afterwards. The claim script is `npm run db:claim -- --user-id <id>` (dry run first, then `--apply`; production also needs the flag `--i-know-this-is-the-real-data`). Download `/export` while signed in before any such change.
 
 ## Safety rules
 
 - Never put the `t07-production` or the task 6 `production` address into a development `.env.local`: the dev server writes to whatever database the file points at.
 - A push to `main` deploys the real site. Do not push from a computer used only for looking.
-- Do not use `neon deploy` or `neon checkout` in this project: `neon.ts` carries a branch policy that expires new branches after 7 days.
 - The task 6 site and database (`T06-plan-do-see`, Neon branch `production`) are frozen: do not change them.

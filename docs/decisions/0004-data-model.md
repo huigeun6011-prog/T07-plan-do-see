@@ -9,7 +9,7 @@ The diary must keep plan, todo, run record and retro linked in a server database
 
 ## Decision
 
-The full design is `docs/plans/0001-core-schema.md`. In short:
+In short:
 
 - Five tables (`game_character`, `entry`, `plan`, `todo`, `run_record`) and one view (`todo_state`). Plain SQL (ADR 0003).
 - `plan` and `entry` keep history: an edit adds a row with the same `root_id` and flips the old row to `use_yn='N'`. Todos and run records edit in place with soft delete only.
