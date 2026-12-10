@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bar, characterColors, cubeSections, inner, pct, remainingMinutes, ringOffset, RING_C, ticks } from "../lib/ui/summary-chart";
-import type { WeekSummary } from "../lib/week-summary";
+import { bar, cubeSections, inner, pct, remainingMinutes, ringOffset, RING_C, ticks } from "../lib/ui/summary-chart";
 
 describe("bars", () => {
   it("scales and keeps a minimum for non-zero values", () => {
@@ -34,20 +33,6 @@ describe("cube sections", () => {
     expect(cubeSections({ gold: 1, silver: 0, bronze: 3 }).map((s) => s.divider)).toEqual([false, false, true]);
     expect(cubeSections({ gold: 1, silver: 1, bronze: 2 })[2].width).toBe("50%");
   });
-});
-
-it("character colors: own color else pastel by position", () => {
-  const z = { gold: 0, silver: 0, bronze: 0 };
-  const t = { confirmedMeso: 0, earnedMeso: 0, confirmedCubes: z, earnedCubes: z, totalMinutes: 0, doneMinutes: 0, items: 0, doneItems: 0, progress: 0 };
-  const per = { period: "w" as const, characters: [
-    { ...t, characterId: "a", name: "a", kind: "char" as const, color: null },
-    { ...t, characterId: "b", name: "b", kind: "char" as const, color: "#123456" },
-    { ...t, characterId: "c", name: "계정", kind: "char" as const, color: null }],
-    totals: t, scales: { mesoOk: 5, cubes: 50, minutes: 30 }, overLimit: false, cutEntryIds: [] };
-  const m = characterColors({ weekly: per, monthly: per } as WeekSummary);
-  expect(m.get("a")).toBe("#f0c0bc");
-  expect(m.get("b")).toBe("#123456");
-  expect(m.get("c")).toBe("#c5cbea");
 });
 
 import { defaultCharacterColor } from "../lib/ui/boss-cell";

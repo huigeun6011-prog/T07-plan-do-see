@@ -1,4 +1,4 @@
-import type { Cubes, PeriodSummary, WeekSummary } from "../week-summary";
+import type { Cubes, PeriodSummary } from "../week-summary";
 import { defaultCharacterColor } from "./boss-cell";
 
 export const RING_R = 82;
@@ -38,9 +38,6 @@ export function cubeSections(c: Cubes): { key: keyof Cubes; width: string; divid
 export function colorsByPosition(list: { id: string; color: string | null }[]): Map<string, string> {
   return new Map(list.map((c, i) => [c.id, c.color ?? defaultCharacterColor(i)]));
 }
-
-// Kept for the summary-only view.
-export const characterColors = (s: WeekSummary): Map<string, string> => colorsByPosition(s.weekly.characters.map((c) => ({ id: c.characterId, color: c.color })));
 
 // One table for home cards, summary and edit cards: every character in registration order, a saved color wins.
 export const allCharacterColors = (chars: readonly { id: string; color: string | null }[]): Map<string, string> => colorsByPosition([...chars]);

@@ -1,8 +1,7 @@
 import type { WeekData, WeekTodo } from "../../db/week";
 import type { ConfirmDayPlanInput, DayPlanPick, DayPlanSource, ReviseDayPlanInput } from "../../db/day-plan";
-import { blockFillMetrics, mustDoRank, segmentParts, segmentTransitionMinutes, sequencePlan, simulate, transitionMinutesFor, type MustDoPosition, type MustDos, type Plan, type Run, type Segment, type SegmentPart } from "../day-planner";
+import { blockFillMetrics, mustDoRank, segmentParts, segmentTransitionMinutes, sequencePlan, transitionMinutesFor, type MustDoPosition, type MustDos, type Plan, type Run, type Segment, type SegmentPart } from "../day-planner";
 import { DOPING_LEVELS, dopingLevel } from "../doping";
-import type { DopingItem } from "../doping-items";
 import { samePins, type Pins } from "./day-narrow";
 import { classifyWeekTodo, remainingUnits } from "../week-logic";
 import { moveInList } from "./draft";
@@ -38,9 +37,6 @@ export function buildDayRuns(week: WeekData): { runs: Run[]; todos: Map<string, 
   }
   return { runs, todos, monthly };
 }
-
-// The recommendation only plans weekly items: monthly ones (the monthly boss) are done whenever the human likes. A hand pick may still take them.
-export const recommendRuns = (runs: readonly Run[], monthly: ReadonlySet<string>): Run[] => runs.filter((r) => !monthly.has(r.todoId));
 
 export function remainingMustDos(picks: readonly DayPlanPick[], runs: readonly Run[]): MustDos {
   const eligible = new Set(runs.filter((run) => run.kind === "boss" && run.units > 0 && run.unitMinutes > 0).map((run) => run.todoId));
@@ -153,23 +149,6 @@ export function toReviseInput(raw: unknown): ReviseDayPlanInput {
 
 type UnitRun = Segment["freeRuns"][number];
 export type RunGroup = { run: UnitRun; count: number };
-// One column of the horizontal plan: a doping block or free runs, with their scheduled drinks.
-export type ColumnView = {
-  kind: "block" | "free"; level: 2 | 3 | null; label: string | null; underfilled: boolean;
-  startMinute: number; minutes: number; drinks: { minute: number; item: DopingItem }[]; runs: RunGroup[];
-};
-// The total shown for a sequence: its run minutes plus the transition time (when the planner provides one).
-export const segmentTotal = (seg: { minutes: number; transitionMinutes?: number }): number => Math.round(seg.minutes + (seg.transitionMinutes ?? 0));
-
-export type SegmentView = {
-  cols: ColumnView[];
-  characterId: string; startMinute: number; minutes: number; transitionMinutes: number; slackMinutes: number; meso: number;
-  start: DopingItem[]; // drunk when the segment starts
-  rail: { minute: number; pct: number; item: DopingItem }[]; // re-drinks later in the segment
-  blocks: { level: 2 | 3; label: string; minutes: number; transitionMinutes: number; slackMinutes: number; underfilled: boolean; runs: RunGroup[] }[];
-  free: RunGroup[];
-};
-
 // Consecutive units of one todo (a counter) show as one tile with a count.
 export function groupUnits(runs: readonly UnitRun[]): RunGroup[] {
   const out: RunGroup[] = [];
@@ -179,39 +158,6 @@ export function groupUnits(runs: readonly UnitRun[]): RunGroup[] {
     else out.push({ run, count: run.batchUnits ?? 1 });
   }
   return out;
-}
-
-export function segmentView(seg: Segment, items: readonly DopingItem[]): SegmentView {
-  const steps = simulate(seg, items);
-  const first = steps.filter((s) => s.minute <= seg.startMinute);
-  const spans = segmentParts(seg).map(({ runs, block }) => ({
-    kind: block ? "block" as const : "free" as const,
-    level: block?.level ?? null,
-    label: block ? `${Math.round(block.minutes)}/${block.capacityMinutes}` : null,
-    underfilled: block?.underfilled ?? false,
-    minutes: block?.minutes ?? runs.reduce((n, r) => n + r.unitMinutes, 0),
-    runs: groupUnits(runs),
-  }));
-  let at = seg.startMinute;
-  const cols = spans.map((c, i): ColumnView => {
-    const startMinute = at;
-    at += c.minutes;
-    const last = i === spans.length - 1;
-    return { ...c, startMinute, drinks: steps.filter((st) => st.minute >= startMinute && (last || st.minute < at)).map((st) => ({ minute: st.minute, item: st.item })) };
-  });
-  return {
-    cols,
-    characterId: seg.characterId, startMinute: seg.startMinute, minutes: seg.minutes,
-    transitionMinutes: seg.transitionMinutes, slackMinutes: seg.slackMinutes, meso: seg.meso,
-    start: [...new Map(first.map((s) => [s.item.name, s.item])).values()],
-    rail: steps.filter((s) => s.minute > seg.startMinute).map((s) => ({ minute: s.minute, pct: seg.minutes ? ((s.minute - seg.startMinute) / seg.minutes) * 100 : 0, item: s.item })),
-    blocks: seg.blocks.map((b) => ({
-      level: b.level, label: `${Math.round(b.minutes)}/${b.capacityMinutes}`,
-      minutes: b.minutes, transitionMinutes: b.transitionMinutes, slackMinutes: b.slackMinutes,
-      underfilled: b.underfilled, runs: groupUnits(b.runs),
-    })),
-    free: groupUnits(seg.freeRuns),
-  };
 }
 
 // The stored plan back into segments (same renderer as a fresh recommendation): consecutive picks of one character make a segment.

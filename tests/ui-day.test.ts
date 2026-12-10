@@ -6,9 +6,9 @@ import { describe, expect, it } from "vitest";
 import { DayPanel, useDayPlanner, type DayLoad } from "../app/week/DayPanel";
 import type { DayPlan, DayPlanPick } from "../db/day-plan";
 import type { WeekData, WeekTodo } from "../db/week";
-import { arrange, arrangeWithMustDos, mustDoCandidates, recommend, recommendWithMustDos } from "../lib/day-planner";
+import { arrange, arrangeWithMustDos, mustDoCandidates, recommend, recommendWithMustDos, segmentParts, simulate } from "../lib/day-planner";
 import type { DopingItem } from "../lib/doping-items";
-import { keepRecommendation, planAvailability, buildDayRuns, confirmPayload, cyclePick, moveDaySegments, pickSource, picksFromPlan, planOrder, reorderedDayPicks, runsFromPicks, segmentsFromPicks, segmentView, toConfirmInput } from "../lib/ui/day";
+import { keepRecommendation, planAvailability, buildDayRuns, confirmPayload, cyclePick, moveDaySegments, pickSource, picksFromPlan, planOrder, reorderedDayPicks, runsFromPicks, segmentsFromPicks, toConfirmInput } from "../lib/ui/day";
 
 const z = { gold: 0, silver: 0, bronze: 0 };
 const todo = (o: Partial<WeekTodo>): WeekTodo => ({
@@ -77,7 +77,8 @@ describe("recommendation packing and user order", () => {
     doping: ["쌀먹", "콜렉터", "풀도핑"][pick.sequence!.level - 1], title: pick.todoId, character_id: pick.sequence!.characterId,
     miss_reason: null, created_at: "", entry_id: pick.todoId, tags: [], done_n: 0, target_count: pick.plannedUnits, units_today: 0,
   }));
-  const chunks = (segments: Plan["segments"]) => segments.flatMap((segment) => segmentView(segment, items).cols.map((col) => col.minutes));
+  const chunks = (segments: Plan["segments"]) => segments.flatMap((segment) =>
+    segmentParts(segment).map(({ runs }) => runs.reduce((minutes, run) => minutes + run.unitMinutes, 0)));
 
   it("caps initial groups by boss count and preserves only their order on save", () => {
     const saved = snapshots(recommended);
@@ -103,8 +104,7 @@ describe("recommendation packing and user order", () => {
     const saved = snapshots(plan);
     const [restored] = segmentsFromPicks(saved, () => 1);
     expect(restored.blocks[0]).toMatchObject({ capacityMinutes: 29, fill: 1, blockCount: 1, underfilled: false });
-    expect(segmentView(restored, items).blocks).toEqual(segmentView(plan.segments[0], items).blocks);
-    expect(segmentView(restored, items).cols[0].label).toBe("29/29");
+    expect(restored.blocks[0]).toMatchObject({ minutes: 29, level: plan.segments[0].blocks[0].level });
 
     const previous = saved.map((pick) => pick.todo_id === "last" ? { ...pick, planned_minutes: 12 } : pick);
     const [legacy] = segmentsFromPicks(previous, () => 0);
@@ -212,7 +212,7 @@ describe("must-do recommendations", () => {
     }));
     const reopened = segmentsFromPicks(snapshot, () => 0);
     const visibleOrder = (segments: typeof reopened) =>
-      segments.flatMap((seg) => segmentView(seg, items).cols.flatMap((col) => col.runs.map((g) => g.run.todoId)));
+      segments.flatMap((seg) => segmentParts(seg).flatMap((part) => part.runs.map((run) => run.todoId)));
     const expected = ["first", "weekly", "opt", "last"];
     expect(result.plan.segments).toHaveLength(1);
     expect(reopened).toHaveLength(1);
@@ -221,10 +221,11 @@ describe("must-do recommendations", () => {
     expect(planOrder(result.plan)).toEqual(expected);
     expect(payload.picks.map((p) => p.todoId)).toEqual(expected);
     expect(visibleOrder(reopened)).toEqual(expected);
-    const timing = (segments: typeof reopened) => segments.map((seg) => {
-      const view = segmentView(seg, items);
-      return [seg.startMinute, view.cols.map((col) => [col.label, col.minutes, col.drinks])];
-    });
+    const timing = (segments: typeof reopened) => segments.map((seg) => ({
+      startMinute: seg.startMinute,
+      blocks: seg.blocks.map(({ minutes, capacityMinutes }) => ({ minutes, capacityMinutes })),
+      drinks: simulate(seg, items),
+    }));
     expect(timing(reopened)).toEqual(timing(result.plan.segments));
   });
 });
@@ -269,15 +270,8 @@ describe("toConfirmInput", () => {
   });
 });
 
-describe("segment view and the stored plan", () => {
+describe("the stored plan", () => {
   const plan = recommend([bossRun("a", 15, 5), bossRun("b", 15, 4)], items, 30);
-  it("start drinks and the block fill of a segment", () => {
-    const v = segmentView(plan.segments[0], items);
-    expect(v.start.map((i) => i.name)).toEqual(expect.arrayContaining(["가호", "영약"]));
-    expect(v.rail.every((r) => r.pct > 0 && r.pct < 100)).toBe(true);
-    expect(v).toMatchObject({ minutes: 30, transitionMinutes: 1, slackMinutes: 1 });
-    expect(v.blocks[0]).toMatchObject({ level: 2, label: "30/30", minutes: 30, transitionMinutes: 1, slackMinutes: 1, underfilled: false });
-  });
   it("the stored picks rebuild the same segments and blocks", () => {
     const stored: DayPlanPick[] = confirmPayload(plan, 30, "recommended").picks.map((p, i) => ({
       id: String(i), plan_id: "p", todo_id: p.todoId, position: p.position, block_no: p.blockNo ?? null, block_level: p.blockLevel ?? null,
@@ -297,7 +291,7 @@ describe("segment view and the stored plan", () => {
       level: 2, minutes: 30, transitionMinutes: 1, slackMinutes: 1, capacityMinutes: 30, underfilled: false,
     });
     expect(segs[1]).toMatchObject({ startMinute: 31, minutes: 10, transitionMinutes: 0, slackMinutes: 0 });
-    expect(segmentView(segs[0], items).start.length).toBeGreaterThan(0);
+    expect(simulate(segs[0], items).some(({ minute }) => minute === segs[0].startMinute)).toBe(true);
   });
 });
 
@@ -308,7 +302,7 @@ it("the real doping table parses and the planner runs with it", () => {
   expect(real.length).toBeGreaterThan(5);
   const plan = recommend([bossRun("a", 15, 5), bossRun("b", 15, 4, "풀도핑")], real, 60);
   expect(plan.segments.length).toBeGreaterThan(0);
-  expect(segmentView(plan.segments[0], real).start.length).toBeGreaterThan(0);
+  expect(simulate(plan.segments[0], real).some(({ minute }) => minute === plan.segments[0].startMinute)).toBe(true);
 });
 
 import { badgeFor, chipText, keepRevisionOrder, pickDone, picksDoneCount, remainingRevisionPicks, storedPickState, tapMeaning, unitsDoneToday } from "../lib/ui/day";
@@ -418,7 +412,6 @@ describe("the day panel on the home", () => {
   });
 });
 
-import { recommendRuns } from "../lib/ui/day";
 describe("monthly items are never recommended but can be picked by hand", () => {
   const w = {
     today: "2026-12-02",
@@ -431,9 +424,8 @@ describe("monthly items are never recommended but can be picked by hand", () => 
   it("the run builder knows which todos are monthly; the recommendation skips them", () => {
     expect([...built.monthly]).toEqual(["bm"]);
     expect(built.runs.map((r) => r.todoId)).toEqual(["w1", "bm"]);
-    expect(recommendRuns(built.runs, built.monthly).map((r) => r.todoId)).toEqual(["w1"]);
-    const plan = recommend(recommendRuns(built.runs, built.monthly), items, 600);
-    expect(Object.keys(picksFromPlan(plan))).toEqual(["w1"]); // plenty of time, still no monthly boss
+    const recommendation = recommendWithMustDos(built.runs, items, 600, {}, built.monthly);
+    expect(recommendation.ok && Object.keys(picksFromPlan(recommendation.plan))).toEqual(["w1"]);
   });
 
   it("a hand pick of the monthly boss is arranged and produces a confirmable payload", () => {
@@ -441,38 +433,6 @@ describe("monthly items are never recommended but can be picked by hand", () => 
     expect(picksFromPlan(own)).toEqual({ bm: 1 });
     const payload = confirmPayload(own, 30, pickSource({ bm: 1 }, null));
     expect(payload).toMatchObject({ budgetMinutes: 30, pickSource: "own", picks: [{ todoId: "bm", position: 1, plannedUnits: 1 }] });
-  });
-});
-
-import { segmentTotal } from "../lib/ui/day";
-describe("the horizontal plan: totals and columns", () => {
-  it("a sequence total is its minutes plus the transition time, which may be absent", () => {
-    expect(segmentTotal({ minutes: 10 })).toBe(10);
-    expect(segmentTotal({ minutes: 10, transitionMinutes: 20 })).toBe(30);
-    expect(segmentTotal({ minutes: 10.4, transitionMinutes: 20.4 })).toBe(31); // rounded like the display
-  });
-
-  const real = [
-    { name: "가호", icon: "g.png", level: "콜렉터" as const, durationMinutes: 30, note: "", row: 2 },
-    { name: "영약", icon: "y.png", level: "콜렉터" as const, durationMinutes: 8, note: "", row: 3 },
-  ];
-  it("a block and the free runs become columns in time order; the drinks land in the column that contains them", () => {
-    const plan = recommend([bossRun("a", 15, 5), bossRun("b", 15, 4), bossRun("x", 5, 1, "쌀먹")], real, 40);
-    const v = segmentView(plan.segments[0], real);
-    expect(v.cols.map((c) => c.kind)).toEqual(["block", "free"]);
-    expect(v.cols[0]).toMatchObject({ level: 2, label: "30/30", startMinute: 0, minutes: 30 });
-    expect(v.cols[1]).toMatchObject({ level: null, label: null, startMinute: 30, minutes: 5 });
-    expect(v.cols[0].drinks.map((d) => d.item.name)).toEqual(expect.arrayContaining(["가호", "영약"]));
-    expect(v.cols[0].drinks.every((d) => d.minute >= 0 && d.minute < 30)).toBe(true);
-    expect(v.cols.flatMap((c) => c.drinks).length).toBe(v.start.length + v.rail.length); // nothing lost, nothing twice
-    expect(v.cols[0].runs.map((g) => g.run.todoId).sort()).toEqual(["a", "b"]);
-  });
-
-  it("with no block there is one free column", () => {
-    const plan = recommend([bossRun("x", 5, 1, "쌀먹")], real, 10);
-    const v = segmentView(plan.segments[0], real);
-    expect(v.cols).toHaveLength(1);
-    expect(v.cols[0].kind).toBe("free");
   });
 });
 

@@ -17,6 +17,6 @@ export function CharacterFace({ name, jobKey }: { name: string; jobKey?: string 
 
 function FaceImage({ src, name }: { src: string | null; name: string }) {
   const [failed, setFailed] = useState(false);
-  if (!src || failed) return <IconTile label={name || "?"} size={72} />;
+  if (!src || failed) return <IconTile label={name || "?"} />;
   return <img className="pd-icon pd-face" src={src} alt="" title={name} onError={() => setFailed(true)} />;
 }

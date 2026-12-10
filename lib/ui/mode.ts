@@ -3,12 +3,6 @@ export type Mode = "view" | "edit";
 // The home page mode a URL asks for: only `?edit=1` opens the edit mode.
 export const modeOfSearch = (search: string): Mode => (new URLSearchParams(search).get("edit") === "1" ? "edit" : "view");
 
-// Old `/?day=1` links open the home with the day panel expanded.
-export const dayPanelOfSearch = (search: string): boolean => {
-  const q = new URLSearchParams(search);
-  return q.get("day") === "1" && q.get("edit") !== "1";
-};
-
 // The address shown for each mode.
 export const urlOfMode = (mode: Mode): string => (mode === "edit" ? "/?edit=1" : "/");
 

@@ -10,6 +10,3 @@ export function minutesFromTimes(startedAt: string | Date | null | undefined, en
   if (!Number.isFinite(ms) || ms < 0) return null;
   return Math.max(1, Math.round(ms / MINUTE));
 }
-
-// Whole minutes saved against the expectation (0 when the run took as long or longer, or the numbers are missing).
-export const fasterBy = (expected: number, actual: number | null): number => (actual !== null && actual <= expected - 1 ? expected - actual : 0);

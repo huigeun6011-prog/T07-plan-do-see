@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayPanelOfSearch, modeOfSearch, modeOnPop, switchTo, urlOfMode } from "../lib/ui/mode";
+import { modeOfSearch, modeOnPop, switchTo, urlOfMode } from "../lib/ui/mode";
 
 it("mode from the URL", () => {
   expect(modeOfSearch("?edit=1")).toBe("edit");
@@ -7,10 +7,6 @@ it("mode from the URL", () => {
   expect(modeOfSearch("?edit=0")).toBe("view");
   expect(modeOfSearch("?x=2&edit=1")).toBe("edit");
   expect(modeOfSearch("?day=1")).toBe("view"); // the day panel is not a mode
-  expect(dayPanelOfSearch("?day=1")).toBe(true);
-  expect(dayPanelOfSearch("?day=0")).toBe(false);
-  expect(dayPanelOfSearch("?edit=1&day=1")).toBe(false);
-  expect(dayPanelOfSearch("")).toBe(false);
 });
 it("URL per mode and switch target", () => {
   expect(urlOfMode("view")).toBe("/");

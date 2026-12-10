@@ -47,7 +47,6 @@ body { margin: 0; }
 .pd-sum { display: flex; gap: 16px; color: var(--dim); font-size: .9rem; font-variant-numeric: tabular-nums; }
 
 .pd-icon { width: var(--pd-icon); height: var(--pd-icon); border-radius: var(--r-sm); object-fit: cover; display: inline-flex; align-items: center; justify-content: center; color: #ffffff; font-weight: 700; font-size: calc(var(--pd-icon) * .45); flex: none; }
-.pd-round { border-radius: 50%; }
 
 .pd-tile {
   display: grid; justify-items: center; gap: 4px; min-width: 64px; min-height: 44px; padding: 8px 6px;
