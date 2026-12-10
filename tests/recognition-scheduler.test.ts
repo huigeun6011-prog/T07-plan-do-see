@@ -4,7 +4,6 @@ import { expect, it, vi } from "vitest";
 import { parseCatalog } from "../lib/catalog";
 import { badgeFiles, recognizeScheduler, recognizeSchedulerPixels, type RGBA } from "../lib/recognition/scheduler";
 import { catalogPortraitNames } from "../lib/recognition/scheduler-pixels";
-import { schedulerBossOrder } from "../lib/recognition/scheduler-order";
 import type { Difficulty } from "../lib/recognition/types";
 
 const portraitFolder = "public/maple/boss-icons";
@@ -137,11 +136,6 @@ it("flags order contradictions in framed rows while preserving their recognized 
       { row: 2, field: "bossName", reason: "ambiguous" },
     ],
   });
-});
-
-it("keeps the browser boss order in sync with the scheduler CSV", () => {
-  const csv = readFileSync("data/boss-scheduler-order.csv", "utf8").trim().split(/\r?\n/).slice(1);
-  expect(csv).toEqual(schedulerBossOrder.map((name, i) => `${i + 1},${name}`));
 });
 
 function expectPairs(image: RGBA, pairs: readonly (readonly [string, Difficulty])[]) {

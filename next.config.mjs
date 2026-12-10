@@ -10,8 +10,6 @@ export default {
   devIndicators: false,
   outputFileTracingIncludes: {
     "/": ["./data/boss-catalog.csv", "./public/maple/boss-icons/index.csv", "./data/doping-items.csv", "./data/job-aliases.csv"],
-    "/register": ["./data/boss-catalog.csv"],
-    "/retro": ["./public/maple/boss-icons/index.csv"],
     "/api/day": ["./data/doping-items.csv"],
     "/api/week": ["./data/boss-catalog.csv", "./public/maple/boss-icons/index.csv"],
     "/api/retro/*": ["./data/job-aliases.csv"],

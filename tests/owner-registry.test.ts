@@ -11,7 +11,6 @@ const unowned = {
   "entry-limits": ["CURRENT_WEEKLY_BOSS_SQL", "weeklyBossCharacter", "bossSlotRequests", "bossLimitError"],
   export: ["exportErrorResponse"],
   owner: ["asOwner"],
-  ping: ["listNotes", "insertNote"],
   plans: ["serializePlan"],
   runs: ["LOCKED_RUN_MESSAGE"],
   todos: ["TODO_SCOPE_PREDICATES", "serializeTodo"],

@@ -14,8 +14,6 @@ export function weekNeighbors(weekIds: readonly string[], selected: string): { p
 
 // ---- the question on the first visit after a week ------------------------------------------------
 
-export type PendingRetro = { planId: string; title: string; rows: WeekRetroRow[] };
-
 export type RetroOverlayGroup = {
   characterId: string | null;
   characterName: string | null;
