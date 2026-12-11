@@ -310,9 +310,10 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-ico[data-p="w"] { --dc: var(--done); }
 .pd-ico[data-p="m"] { --dc: var(--doneM); }
 /* party size badge: bottom-right corner of the 56px image (the memo and check badges use the top-right, marks the bottom-left) */
-.pd { --party: #2f7bd6; --partyfg: #fff; }
-.pd[data-theme="dark"] { --party: #4f93e3; }
-.pd-party { position: absolute; top: 50px; right: 4px; min-width: 22px; height: 22px; padding: 0 4px; box-sizing: border-box; border-radius: 11px; display: grid; place-items: center; background: var(--party); color: var(--partyfg); font-size: .85rem; font-weight: 800; line-height: 1; box-shadow: 0 0 0 2px var(--card); }
+.pd { --party: #2f7bd6; --partybg: #fff; }
+.pd[data-theme="dark"] { --party: #6aa6ec; --partybg: #1e2024; }
+.pd-party { position: absolute; top: 58px; right: 0; height: 22px; padding: 0 7px 0 5px; box-sizing: border-box; border-radius: 11px; display: inline-flex; align-items: center; gap: 2px; background: var(--partybg); color: var(--party); border: 1.5px solid var(--party); font-size: .85rem; font-weight: 800; line-height: 1; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); }
+.pd-party svg { width: 13px; height: 13px; fill: currentColor; }
 
 /* ===== spinner (apply button, image import button) ===== */
 .pd .pd-spin { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; animation: pd-turn .8s linear infinite; }
