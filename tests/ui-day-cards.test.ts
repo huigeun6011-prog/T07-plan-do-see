@@ -48,7 +48,7 @@ describe("A and C types", () => {
     expect(outsideBosses([period([{ id: "X", bosses: [counter, td("N", false)] }])], new Set())).toEqual([{ todoId: "K", characterId: "X" }]);
   });
   it("C and A cards are not part of the progress count", () => {
-    expect(chipText(v2, new Map([["D", td("D", true)]]))).toBe("오늘 60분 · 1/2");
+    expect(chipText(v2, new Map([["D", td("D", true)]]))).toBe("오늘 20분 · 1/2");
   });
   it("a character with only A cards gets a section before the current ones", () => {
     const sections = buildSections(segs([pk("B", "Y", 1)]), [pk("A", "X", 1)], [{ todoId: "C", characterId: "Z" }]);

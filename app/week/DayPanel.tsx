@@ -45,7 +45,7 @@ export function DayPanel({ planner: pl, data, loading, failed = false, onRetry =
   icons: Record<string, string>; planner: DayPlanner; data: DayLoad | null; loading: boolean; failed?: boolean; onRetry?: () => void; open: boolean; onToggle: () => void; colors: Map<string, string>;
   ctx: WeekTileContext; timers: Timers; autoBoss?: AutoBossPanel;
 }) {
-  const { stored, displayedPicks, monthly, todoById, names, plan, minutes } = pl;
+  const { stored, displayedPicks, monthly, todoById, names, plan } = pl;
   const showStored = !!stored && !pl.revising;
   const storedPicks = new Map(displayedPicks?.map((p) => [p.todo_id, p]));
   const mesoOf = (id: string) => plannedMesoPerUnit(todoById.get(id), ctx.cut);
@@ -55,7 +55,7 @@ export function DayPanel({ planner: pl, data, loading, failed = false, onRetry =
   const [pendingOpen, setPendingOpen] = useState(false);
   const storedId = stored?.plan.id;
   const { selected, setSelected, history, historyOpen, historyError, toggleHistory } = useDayHistory(data, storedId);
-  const summary = showStored ? chipText(stored, todoById) : pl.showPlan ? `오늘 ${minutes}분` : "";
+  const summary = showStored ? chipText(stored, todoById) : pl.showPlan ? `오늘 ${Math.round(plan.minutes)}분` : "";
   const revenue = formatMesoOk(total);
   const barLabel = summary
     ? `오늘 계획, ${summary.slice("오늘 ".length)}${showStored ? " 완료" : ""}, ${revenue}${showStored ? ", 확정됨" : ""}`
@@ -166,7 +166,7 @@ export function DayPanel({ planner: pl, data, loading, failed = false, onRetry =
     body = <DayPicker pl={pl} data={data} colors={colors} cards={cards} />;
   }
   // The panel expands downward (grid rows 0fr -> 1fr), so nothing jumps; closed, it is out of the tab order.
-  const showAutoBoss = !!autoBoss && (!!stored || autoBoss.pending.length > 0 || autoBoss.status !== "off");
+  const showAutoBoss = !!autoBoss;
   const showPending = showAutoBoss && pendingOpen && autoBoss.pending.length > 0;
   return (
     <div className="pd-fold pd-dayfold" data-open={open ? "1" : undefined}>

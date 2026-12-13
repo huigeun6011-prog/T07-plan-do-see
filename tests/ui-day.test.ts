@@ -305,7 +305,7 @@ it("the real doping table parses and the planner runs with it", () => {
   expect(simulate(plan.segments[0], real).some(({ minute }) => minute === plan.segments[0].startMinute)).toBe(true);
 });
 
-import { badgeFor, chipText, keepRevisionOrder, pickDone, picksDoneCount, remainingRevisionPicks, storedPickState, tapMeaning, unitsDoneToday } from "../lib/ui/day";
+import { badgeFor, chipText, keepRevisionOrder, pickDone, picksDoneCount, picksPlannedMinutes, remainingRevisionPicks, storedPickState, tapMeaning, unitsDoneToday } from "../lib/ui/day";
 
 describe("the day panel on the home", () => {
   it("a tap picks only while the panel is open and no plan is stored", () => {
@@ -351,10 +351,18 @@ describe("the day panel on the home", () => {
     expect(pickDone(pk("a", { units_today: 1 }), undefined)).toBe(true); // falls back to the stored count
   });
 
-  it("the chip text: minutes and picks done / picks, empty without a plan", () => {
-    const stored = { plan: { budget_minutes: 90 }, picks: [pk("a"), pk("b", { position: 2 }), pk("c", { position: 3 })] };
+  it("the chip text: actual planned minutes and picks done / picks, empty without a plan", () => {
+    const stored = {
+      plan: { budget_minutes: 90 },
+      picks: [
+        pk("a", { planned_minutes: 20 }),
+        pk("b", { position: 2, planned_minutes: 22 }),
+        pk("c", { position: 3, planned_minutes: 20 }),
+      ],
+    };
     const todos = new Map([["a", todo({ id: "a", today_done: true })], ["b", todo({ id: "b" })]]);
-    expect(chipText(stored, todos)).toBe("오늘 90분 · 1/3");
+    expect(picksPlannedMinutes(stored.picks)).toBe(62);
+    expect(chipText(stored, todos)).toBe("오늘 62분 · 1/3");
     expect(chipText(null, todos)).toBe("");
     expect(picksDoneCount(stored.picks, todos)).toBe(1);
   });
@@ -390,7 +398,7 @@ describe("the day panel on the home", () => {
       });
     }
     const html = renderToStaticMarkup(createElement(Fixture, { open: true }));
-    expect(html).toContain("오늘 60분 · 2/3");
+    expect(html).toContain("오늘 50분 · 2/3");
     expect(html).toContain("38.34억");
     expect(html).toContain('src="/boss.png"');
     expect(html).toContain("공략 메모");
@@ -405,10 +413,26 @@ describe("the day panel on the home", () => {
     expect(html.indexOf("하드 스우 타이머 시작")).toBeLessThan(html.indexOf("&lt;옛 기록&gt;"));
     expect(html.indexOf("&lt;옛 기록&gt;")).toBeLessThan(html.indexOf("사냥"));
     const collapsed = renderToStaticMarkup(createElement(Fixture, { open: false }));
-    expect(collapsed).toContain("오늘 60분 · 2/3");
+    expect(collapsed).toContain("오늘 50분 · 2/3");
     expect(collapsed).toContain("38.34억");
-    expect(collapsed).toContain('aria-label="오늘 계획, 60분 · 2/3 완료, 38.34억, 확정됨"');
+    expect(collapsed).toContain('aria-label="오늘 계획, 50분 · 2/3 완료, 38.34억, 확정됨"');
     expect(collapsed).not.toContain('aria-label="확정됨"');
+  });
+
+  it("shows the auto boss capture button even when no daily plan is stored", () => {
+    const w = week([todo({ id: "boss" })]);
+    const data: DayLoad = { today: w.today, items: [], itemsProblem: null, stored: null };
+    function Fixture() {
+      const planner = useDayPlanner(w, data, false, () => {});
+      return createElement(DayPanel, {
+        icons: {}, view: w, saved: w, planner, data, loading: false, open: false, onToggle: () => {}, colors: new Map(),
+        ctx: { base: { today: w.today, chars: [], entries: [], todos: {} }, cut: new Set<string>(), pick: planner.pickMode(false), setDraft: () => {}, failed: {} },
+        timers: { get: () => undefined, toggle: () => {}, reset: () => {} },
+        autoBoss: { status: "off", toggle: () => {}, pending: [], assign: () => {}, interact: () => {}, dismiss: () => {} },
+      });
+    }
+    const html = renderToStaticMarkup(createElement(Fixture));
+    expect(html).toContain('aria-label="전체 화면 공유"');
   });
 });
 

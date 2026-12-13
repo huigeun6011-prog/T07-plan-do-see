@@ -360,12 +360,15 @@ export function pickDone(p: Pick<DayPlanPick, "todo_id" | "planned_units" | "uni
   return today - p.units_before >= p.planned_units;
 }
 
-export const picksDoneCount = (picks: readonly DayPlanPick[], todos: ReadonlyMap<string, WeekTodo>): number =>
+export const picksDoneCount = (picks: readonly Pick<DayPlanPick, "todo_id" | "planned_units" | "units_before" | "units_today">[], todos: ReadonlyMap<string, WeekTodo>): number =>
   picks.filter((p) => pickDone(p, todos.get(p.todo_id))).length;
 
-// The collapsed line of the panel: `오늘 90분 · 5/7`, empty without a plan.
-export const chipText = (stored: { plan: { budget_minutes: number }; picks: readonly DayPlanPick[] } | null, todos: ReadonlyMap<string, WeekTodo>): string =>
-  stored ? `오늘 ${stored.plan.budget_minutes}분 · ${picksDoneCount(stored.picks, todos)}/${stored.picks.length}` : "";
+export const picksPlannedMinutes = (picks: readonly Pick<DayPlanPick, "planned_minutes">[]): number =>
+  Math.round(picks.reduce((sum, pick) => sum + pick.planned_minutes, 0));
+
+// The collapsed line of the panel: `오늘 62분 · 5/7` (actual sum of picks), empty without a plan.
+export const chipText = (stored: { picks: readonly Pick<DayPlanPick, "todo_id" | "planned_units" | "units_before" | "units_today" | "planned_minutes">[] } | null, todos: ReadonlyMap<string, WeekTodo>): string =>
+  stored ? `오늘 ${picksPlannedMinutes(stored.picks)}분 · ${picksDoneCount(stored.picks, todos)}/${stored.picks.length}` : "";
 
 // The stored plan as pick state: planned units and the badge number (the stored position) per todo.
 export function storedPickState(picks: readonly DayPlanPick[]): { picks: Picks; order: Map<string, number> } {

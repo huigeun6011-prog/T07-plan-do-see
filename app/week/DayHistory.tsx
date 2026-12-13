@@ -1,7 +1,7 @@
 import type { KeyboardEvent, ReactNode } from "react";
 import type { DayPlanDetail } from "../../db/day-plan";
 import { bossImageUrl } from "../../lib/boss-icons";
-import { historyDefaultId, segmentsFromPicks } from "../../lib/ui/day";
+import { historyDefaultId, picksPlannedMinutes, segmentsFromPicks } from "../../lib/ui/day";
 import { Spinner } from "../components/Spinner";
 import type { ExtraCard } from "../../lib/ui/day-cards";
 import { PlanCards, SnapshotTile } from "./DayPlanCards";
@@ -30,13 +30,13 @@ export function DayHistory({ history, historyError, selected, setSelected, store
             <div className="pd-vers" role="tablist" aria-label="계획 버전">
               {history.map((h, i) => (
                 <button type="button" key={h.plan.id} id={`pd-ver-${h.plan.id}`} role="tab" className="pd-ver" aria-selected={h.plan.id === shown.plan.id} aria-controls="pd-verpanel" tabIndex={h.plan.id === shown.plan.id ? 0 : -1}
-                  aria-label={`${i + 1}번째 계획, ${h.plan.budget_minutes}분${h.plan.id === storedId ? ", 현재" : ""}`} onClick={() => setSelected(h.plan.id)} onKeyDown={(e) => move(e, i)}>
+                  aria-label={`${i + 1}번째 계획, ${picksPlannedMinutes(h.picks)}분${h.plan.id === storedId ? ", 현재" : ""}`} onClick={() => setSelected(h.plan.id)} onKeyDown={(e) => move(e, i)}>
                   {i + 1}
                 </button>
               ))}
             </div>
             <div id="pd-verpanel" role="tabpanel" className="pd-snap" aria-labelledby={`pd-ver-${shown.plan.id}`}>
-              <span className="pd-snaplabel">{`${shown.plan.budget_minutes}분`}</span>
+              <span className="pd-snaplabel">{`${picksPlannedMinutes(shown.picks)}분`}</span>
               <PlanCards segments={segmentsFromPicks(shown.picks, mesoOf)} names={names} colors={colors} extras={extras} renderExtra={renderExtra}
                 renderTile={(g) => { const pk = shown.picks.find((x) => x.todo_id === g.run.todoId); return pk ? <SnapshotTile pick={pk} kind={g.run.kind ?? "mission"} imageUrl={g.run.kind !== "mission" ? bossImageUrl(iconMap, pk.title) : null} /> : null; }} />
             </div>
