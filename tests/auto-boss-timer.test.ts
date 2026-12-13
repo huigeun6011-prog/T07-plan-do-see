@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { BossScreenTracker, readBossScreen } from "../lib/ui/auto-boss-screen";
-import { automaticTarget, bossTargets, formatBossDuration, manualBossTargets, measuredStopwatch, parseBossDuration, stageBossMeasurement, type BossMeasurement, type BossTarget } from "../lib/ui/auto-boss-measurement";
+import { automaticTarget, bossTargets, formatBossDuration, manualBossTargets, measuredStopwatch, parseBossDuration, stageBossMeasurement, unstageBossMeasurement, type BossMeasurement, type BossTarget } from "../lib/ui/auto-boss-measurement";
 import { emptyDraft, setTodoProgress, toChanges, type Baseline, type TodoDraft } from "../lib/ui/draft";
 import { stopwatchView, toggleStopwatch } from "../lib/ui/exec";
 import { todoClickProgress } from "../lib/ui/week-draft";
@@ -428,6 +428,23 @@ describe("daily plan auto stopwatch", () => {
     for (const timer of [toggleStopwatch(undefined, epoch), measuredStopwatch(clear)]) {
       expect(stageBossMeasurement(emptyDraft(), base, todo, clear, timer)).toBeUndefined();
     }
+  });
+
+  it("unstages a wrongly attached measurement so it can be attached to another character", () => {
+    const other = { id: "12", other_days_units: 0 };
+    const twoCharBase: Baseline = {
+      ...base,
+      todos: { [todo.id]: saved, [other.id]: saved },
+    };
+    const first = stageBossMeasurement(emptyDraft(), twoCharBase, todo, clear, undefined)!;
+    expect(toChanges(first.draft, twoCharBase)).toHaveLength(2);
+    const reverted = unstageBossMeasurement(first.draft, twoCharBase, todo.id);
+    expect(toChanges(reverted, twoCharBase)).toEqual([]);
+    const second = stageBossMeasurement(reverted, twoCharBase, other, clear, undefined)!;
+    expect(toChanges(second.draft, twoCharBase).map(({ change }) => change)).toMatchObject([
+      { op: "todo.done", todoId: other.id, done: true },
+      { op: "run.times", todoId: other.id, seconds: clear.seconds },
+    ]);
   });
 });
 

@@ -106,3 +106,10 @@ export function stageBossMeasurement(
     draft: setTodoProgress(draft, base, todo.id, progress, finished.patch),
   };
 }
+
+export function unstageBossMeasurement(draft: Draft, base: Baseline, todoId: string): Draft {
+  const saved = base.todos[todoId];
+  if (!saved) return draft;
+  const progress = saved.target_count === 1 ? { done: saved.is_done } : { units: saved.today_units };
+  return setTodoProgress(draft, base, todoId, progress);
+}

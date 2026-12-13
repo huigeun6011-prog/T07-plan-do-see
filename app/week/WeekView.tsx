@@ -30,7 +30,7 @@ export type PickMode = {
   unpin?: (todo: WeekTodo) => void;
   only?: string | null; // narrowed to one character: other cards and its finished cells are hidden
 };
-export type Edits = { base: Baseline; setDraft: (f: (d: Draft) => Draft) => void; failed: Record<string, string>; finishTiming?: (id: string) => TodoDraft | undefined };
+export type Edits = { base: Baseline; setDraft: (f: (d: Draft) => Draft) => void; failed: Record<string, string>; finishTiming?: (id: string) => TodoDraft | undefined; undoTiming?: (id: string) => void };
 type Item = { t: WeekTodo; monthly: boolean };
 export type WeekTileContext = Edits & { cut: ReadonlySet<string>; pick?: PickMode };
 type Ctx = WeekTileContext & { rank: ReadonlyMap<string, number> };
@@ -61,6 +61,7 @@ export function WeekTile({ todo, monthly, owner, ctx, showPlannedUnits, inPlan }
     const progress = todoClickProgress(todo);
     const added = progress.done === true || (progress.units ?? 0) > todo.today_units;
     const timing = added ? ctx.finishTiming?.(todo.id) : undefined;
+    if (!added) ctx.undoTiming?.(todo.id);
     ctx.setDraft((d) => setTodoProgress(d, ctx.base, todo.id, progress, timing));
   };
   const err = ctx.failed[todo.id];
