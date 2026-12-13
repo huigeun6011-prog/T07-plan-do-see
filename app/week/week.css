@@ -77,7 +77,8 @@
 .pd-rl { font-size: .8rem; color: var(--dim); } .pd-rbig { font-size: 2.1rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; } .pd-rsub { font-size: .85rem; color: var(--dim); transition: font-size .7s cubic-bezier(.22,.8,.3,1), color .7s; }
 /* everything done: only "100% 완료" stays, and it grows */
 .pd-rsub[data-done="1"] { font-size: 1.7rem; font-weight: 800; color: var(--fg); }
-.pd-inc { font-size: 1.7rem; font-weight: 800; letter-spacing: -.01em; }
+.pd-inc { font-size: 1.55rem; font-weight: 800; letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pd-inc-all { font-size: .85rem; font-weight: 600; color: var(--dim); }
 .pd-scubes { display: flex; gap: 14px; justify-content: center; font-size: .9rem; }
 .pd-scubes span { display: inline-flex; align-items: center; gap: 4px; } .pd-scubes img { height: 20px; width: auto; display: block; }
 
@@ -91,7 +92,8 @@
   .pd-ringbox { width: 100%; max-width: 184px; height: auto; aspect-ratio: 1; }
   .pd-rl { font-size: .68rem; } .pd-rbig { font-size: clamp(1.3rem, 6.5vw, 2.1rem); } .pd-rsub { font-size: .7rem; }
   .pd-rsub[data-done="1"] { font-size: clamp(1.1rem, 5.5vw, 1.7rem); }
-  .pd-inc { font-size: clamp(1.1rem, 5vw, 1.7rem); white-space: nowrap; }
+  .pd-inc { font-size: clamp(1rem, 4.4vw, 1.55rem); white-space: nowrap; }
+  .pd-inc-all { font-size: clamp(.7rem, 2.8vw, .85rem); }
   .pd-scubes { gap: 6px; font-size: .75rem; white-space: nowrap; } .pd-scubes img { height: 14px; }
   .pd-seg2 button { padding: 0 10px; }
 }
@@ -126,7 +128,7 @@
 .pd-clegend span { display: inline-flex; align-items: center; gap: 6px; } .pd-clegend i { width: 10px; height: 10px; border-radius: 50%; background: var(--gray); }
 .pd-clegend i.pd-lg-done { background: var(--done); }
 
-.pd .pd-stick { position: fixed; top: 8px; left: 50%; width: min(968px, calc(100vw - 32px)); transform: translate(-50%, -160%); opacity: 0; pointer-events: none; z-index: 12; display: flex; gap: 24px; padding: 14px 24px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(20,24,32,.12); transition: transform var(--bar-slide) var(--bar-ease), opacity var(--bar-slide) var(--bar-ease); text-align: left; }
+.pd .pd-stick { position: fixed; top: 8px; left: 50%; width: min(var(--pd-max, 1092px), calc(100vw - 32px)); transform: translate(-50%, -160%); opacity: 0; pointer-events: none; z-index: 12; display: flex; gap: 24px; padding: 14px 24px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(20,24,32,.12); transition: transform var(--bar-slide) var(--bar-ease), opacity var(--bar-slide) var(--bar-ease); text-align: left; }
 .pd .pd-stick[data-on="1"] { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
 .pd-sb { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; }
 .pd-st { position: relative; flex: 1; height: var(--bar-h); border-radius: calc(var(--bar-h) / 2); background: var(--gray); overflow: hidden; }

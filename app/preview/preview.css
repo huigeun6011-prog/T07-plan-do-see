@@ -1,6 +1,7 @@
 /* Scoped to .pd and html[data-theme]; the root app/styles.css stays untouched. */
 body { margin: 0; }
-.pd[data-wide="true"] { --pd-max: 1160px; }
+/* 13 boss slots (13*72px + 12*10px = 1056px) + character card border (4px) + .pd-right margin (32px) = 1092px */
+.pd[data-wide="true"] { --pd-max: 1092px; }
 .pd {
   --bg: #f4f3f9; --card: #ffffff; --tile: #f9f8fc; --line: #e7e5f0; --gray: #dcdbe6; --fg: #17181a; --dim: #6a6f78; --focus: #17181a;
   --done: #a995ee; --donefg: #1b1633; --doneM: #f1c765; --donefgM: #2a2208;

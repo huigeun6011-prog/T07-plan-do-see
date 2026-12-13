@@ -7,6 +7,7 @@ export const RING_C = 2 * Math.PI * RING_R;
 export const pct = (done: number, items: number): number => (items > 0 ? Math.min(1, done / items) : 0);
 export const ringOffset = (p: number): number => RING_C * (1 - p);
 export const remainingMinutes = (t: { totalMinutes: number; doneMinutes: number }): number => Math.max(0, Math.round(t.totalMinutes - t.doneMinutes));
+export const remainingMeso = (t: { confirmedMeso: number; earnedMeso: number }): number => Math.max(0, t.confirmedMeso - t.earnedMeso);
 export const minutes = (n: number): string => `${Math.round(n)}분`;
 
 // Width in % of the track for a value on one absolute scale: exactly proportional, no minimum length.

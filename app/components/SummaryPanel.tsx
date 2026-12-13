@@ -1,11 +1,11 @@
 "use client";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { formatMesoOk } from "../../lib/ui/meso";
-import { bar, cubeSections, cubeTotal, inner, minutes, pct, remainingMinutes, ringOffset, rowColor, ticks } from "../../lib/ui/summary-chart";
+import { bar, cubeSections, cubeTotal, inner, minutes, pct, remainingMeso, remainingMinutes, ringOffset, rowColor, ticks } from "../../lib/ui/summary-chart";
 import type { Cubes, Period, PeriodSummary, WeekSummary } from "../../lib/week-summary";
 
 type Metric = "rev" | "cube" | "time";
-const METRICS: [Metric, string][] = [["rev", "수익"], ["cube", "큐브"], ["time", "남은시간"]];
+const METRICS: [Metric, string][] = [["rev", "남은수익"], ["cube", "큐브"], ["time", "남은시간"]];
 const CUBE_ICON = { gold: "cube_gold_2711033.png", silver: "cube_silver_2711032.png", bronze: "cube_bronze_add_2730034.png" } as const;
 const CUBE_NAME = { gold: "골드", silver: "실버", bronze: "브론즈" } as const;
 const ORDER = ["gold", "silver", "bronze"] as const;
@@ -23,11 +23,12 @@ function CubeCounts({ cubes }: { cubes: Cubes }) {
 function RingTile({ s, selected, grown, onSelect }: { s: PeriodSummary; selected: boolean; grown: boolean; onSelect: () => void }) {
   const p = pct(s.totals.progress, s.totals.items);
   const left = minutes(remainingMinutes(s.totals));
+  const leftMeso = remainingMeso(s.totals);
   const name = s.period === "w" ? "주간" : "월간";
   const all = s.totals.items > 0 && p >= 1 && remainingMinutes(s.totals) === 0;
   return (
     <button type="button" className="pd-rtile" data-k={s.period} aria-pressed={selected}
-      aria-label={`${name}: 남은 ${left}, ${Math.round(p * 100)}% 완료, 수익 ${formatMesoOk(s.totals.confirmedMeso)}`} onClick={onSelect}>
+      aria-label={`${name}: 남은 ${left}, ${Math.round(p * 100)}% 완료, 남은 수익 ${formatMesoOk(leftMeso)} / 전체 ${formatMesoOk(s.totals.confirmedMeso)}`} onClick={onSelect}>
       <span className="pd-ringbox">
         <svg viewBox="0 0 184 184" aria-hidden="true">
           <circle className="pd-trk0" cx="92" cy="92" r="82" />
@@ -39,7 +40,10 @@ function RingTile({ s, selected, grown, onSelect }: { s: PeriodSummary; selected
           <span className="pd-rsub" data-done={all ? "1" : undefined}>{Math.round(p * 1000) / 10}%{!all && " 완료"}</span>
         </span>
       </span>
-      <span className="pd-inc" aria-hidden="true">{formatMesoOk(s.totals.confirmedMeso)}</span>
+      <span className="pd-inc" aria-hidden="true">
+        {formatMesoOk(leftMeso)}
+        {s.totals.confirmedMeso > 0 && <span className="pd-inc-all"> / {formatMesoOk(s.totals.confirmedMeso)}</span>}
+      </span>
       <CubeCounts cubes={s.totals.confirmedCubes} />
     </button>
   );
@@ -55,13 +59,14 @@ function Rows({ s, metric, ready, colors }: { s: PeriodSummary; metric: Metric; 
         const key = c.characterId ?? `acct${i}`;
         if (metric === "rev") {
           const base = bar(c.confirmedMeso / 1e8, s.scales.mesoOk);
+          const left = remainingMeso(c);
           return (
             <div className="pd-crow" style={style} key={key}>
               <span className="pd-cn"><i className="pd-dot" /><span>{c.name}</span></span>
-              <span className="pd-trk" title={`완료 ${formatMesoOk(c.earnedMeso)} / 전체 ${formatMesoOk(c.confirmedMeso)}`}>
+              <span className="pd-trk" title={`남은 ${formatMesoOk(left)} · 완료 ${formatMesoOk(c.earnedMeso)} / 전체 ${formatMesoOk(c.confirmedMeso)}`}>
                 <span className="pd-rbase" style={sty(z(base))}><span className="pd-fill" style={sty(inner(c.earnedMeso, c.confirmedMeso))} /></span>
               </span>
-              <span className="pd-val">{formatMesoOk(c.confirmedMeso)}</span>
+              <span className="pd-val">{formatMesoOk(left)}</span>
             </div>
           );
         }
@@ -104,7 +109,7 @@ function Rows({ s, metric, ready, colors }: { s: PeriodSummary; metric: Metric; 
 function Legend({ metric }: { metric: Metric }) {
   if (metric === "time") return <><span><i className="pd-lg-done" />완료</span><span><i />남은 시간</span></>;
   if (metric === "cube") return <>{ORDER.map((k) => <span key={k}><i data-k={k} />{CUBE_NAME[k]}</span>)}<span><i />전체</span></>;
-  return <><span><i className="pd-lg-done" />완료</span><span><i />전체</span></>;
+  return <><span><i className="pd-lg-done" />완료</span><span><i />남은 수익</span></>;
 }
 
 export function SummaryPanel({ summary, colors }: { summary: WeekSummary; colors: Map<string, string> }) {

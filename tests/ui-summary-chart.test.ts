@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bar, cubeSections, inner, pct, remainingMinutes, ringOffset, RING_C, ticks } from "../lib/ui/summary-chart";
+import { bar, cubeSections, inner, pct, remainingMeso, remainingMinutes, ringOffset, RING_C, ticks } from "../lib/ui/summary-chart";
 
 describe("bars", () => {
   it("scales and keeps a minimum for non-zero values", () => {
@@ -25,6 +25,10 @@ describe("ring", () => {
     expect(pct(1, 0)).toBe(0);
   });
   it("remaining minutes never negative", () => expect(remainingMinutes({ totalMinutes: 10, doneMinutes: 12 })).toBe(0));
+  it("remaining meso never negative", () => {
+    expect(remainingMeso({ confirmedMeso: 100e8, earnedMeso: 40e8 })).toBe(60e8);
+    expect(remainingMeso({ confirmedMeso: 100e8, earnedMeso: 120e8 })).toBe(0);
+  });
 });
 
 describe("cube sections", () => {
