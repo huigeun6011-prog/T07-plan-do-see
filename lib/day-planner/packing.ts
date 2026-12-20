@@ -206,7 +206,7 @@ export function packOwn(runs: readonly UnitRun[], recommended = false, fillMissi
 export function packingParts({ blocks, freeRuns }: Packing): UnitRun[][] {
   return [
     ...blocks.slice().sort((a, b) => topLevel(b) - topLevel(a)),
-    ...(freeRuns.length ? [freeRuns.slice().sort(byTodo)] : []),
+    ...(freeRuns.length ? [freeRuns.slice().sort(byLongest)] : []),
   ];
 }
 

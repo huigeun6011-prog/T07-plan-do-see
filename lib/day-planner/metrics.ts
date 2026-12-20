@@ -3,7 +3,9 @@ import type { Level, Run, Segment, SegmentPart, UnitRun } from "./types";
 
 const { BLOCK_MINUTES, MULTI_BOSS_BLOCK, MIN_BLOCK_FILL, SWITCH_MINUTES } = DAY_PLAN;
 
-export const byTodo = (a: Run, b: Run) => a.todoId < b.todoId ? -1 : a.todoId > b.todoId ? 1 : 0;
+// Todo ids are numeric strings: compare as numbers ("278" before "2619"); other strings fall back to text order.
+export const byTodo = (a: Run, b: Run) =>
+  Number(a.todoId) - Number(b.todoId) || (a.todoId < b.todoId ? -1 : a.todoId > b.todoId ? 1 : 0);
 export const byLongest = (a: UnitRun, b: UnitRun) => b.unitMinutes - a.unitMinutes || byTodo(a, b);
 export const sumMinutes = (runs: readonly UnitRun[]) => runs.reduce((sum, run) => sum + run.unitMinutes, 0);
 export const sumMeso = (runs: readonly UnitRun[]) => runs.reduce((sum, run) => sum + run.mesoPerUnit, 0);

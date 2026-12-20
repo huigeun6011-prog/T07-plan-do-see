@@ -31,6 +31,12 @@ export function syncRecurringTodos(tx: Transaction, owner: OwnerId, root: string
       FROM targets s WHERE t.owner_id = ${owner} AND t.plan_id = s.plan_id AND t.entry_id = ${root}
         AND s.version_id IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM run_record r WHERE r.todo_id = t.id AND r.owner_id = ${owner} AND r.use_yn = 'Y')
+    ), timing_off AS (
+      -- A todo with a record stays frozen, except that turning the time off clears expected_minutes (nothing else).
+      UPDATE todo t SET expected_minutes = NULL
+      FROM targets s WHERE t.owner_id = ${owner} AND t.plan_id = s.plan_id AND t.entry_id = ${root}
+        AND s.version_id IS NOT NULL AND s.minutes IS NULL AND t.expected_minutes IS NOT NULL
+        AND EXISTS (SELECT 1 FROM run_record r WHERE r.todo_id = t.id AND r.owner_id = ${owner} AND r.use_yn = 'Y')
     ), retired AS (
       -- Retirement still keeps todos with a completed run visible.
       UPDATE todo t SET use_yn = 'N'

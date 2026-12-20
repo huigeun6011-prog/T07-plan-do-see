@@ -93,7 +93,8 @@ describe("recommendation packing and user order", () => {
 
     const manual = arrange(runs, items);
     expect(chunks(manual.segments)).toEqual([60]);
-    expect(planOrder(manual)).toEqual(runs.map((run) => run.todoId));
+    // Free runs go longest first, equal minutes by todo id.
+    expect(planOrder(manual)).toEqual(["1", "6", "8", "7", "2", "3", "4", "5"]);
   });
 
   it("restores the recommended 29-minute capacity and keeps a saved 30-minute block intact", () => {
