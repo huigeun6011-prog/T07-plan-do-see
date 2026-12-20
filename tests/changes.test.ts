@@ -196,7 +196,7 @@ describe("edit mode changes", () => {
       { op: "entry.add", tempId, characterId, fields },
       { op: "todo.done", todoId: tempId, runDate: today, done: true },
     ];
-    await applyChanges(sql, OWNER_A, [...add("a1", characterA.id), { op: "entry.add", tempId: "a2", characterId: characterA.id, fields }], now);
+    await applyChanges(sql, OWNER_A, [...add("a1", characterA.id), { op: "entry.add", tempId: "a2", characterId: characterA.id, fields: { ...fields, title: "Other" } }], now);
     await applyChanges(sql, OWNER_B, add("b1", characterB.id), now);
     const entriesA = await listEntries(sql, OWNER_A);
     const todosA = await listTodos(sql, OWNER_A, {}, now);
@@ -207,13 +207,13 @@ describe("edit mode changes", () => {
     for (const todo of [withRecord, withoutRecord]) {
       const entry = entryOf(todo);
       const edited = await applyChanges(sql, OWNER_A, [
-        { op: "entry.edit", rootId: entry.root_id, expectedVersion: entry.id, fields: { minutes: null, title: "Renamed" } },
+        { op: "entry.edit", rootId: entry.root_id, expectedVersion: entry.id, fields: { minutes: null, title: `Renamed ${todo.id}` } },
       ], now);
       expect(edited.results).toEqual([{ index: 0, ok: true }]);
     }
     await expect(getTodo(sql, OWNER_A, withRecord.id)).resolves.toEqual({ ...withRecord, expected_minutes: null });
     await expect(getTodo(sql, OWNER_A, withoutRecord.id)).resolves.toMatchObject({
-      title: "Renamed", expected_minutes: null, entry_version_id: expect.not.stringMatching(withoutRecord.entry_version_id!),
+      title: `Renamed ${withoutRecord.id}`, expected_minutes: null, entry_version_id: expect.not.stringMatching(withoutRecord.entry_version_id!),
     });
     await expect(getTodo(sql, OWNER_B, todoB.id)).resolves.toEqual(todoB);
   }, 30_000);
