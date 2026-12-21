@@ -4,6 +4,7 @@ import { buildWeekSummary, type WeekSummaryItem } from "../week-summary";
 import type { WeekData, WeekGroup, WeekPeriod, WeekTodo } from "../../db/week";
 import type { RegistrationData, RegistrationEntry } from "../../db/register";
 import { isStaleTodo, type Baseline, type BaseEntry, type Draft } from "./draft";
+import { catalogTitle, rewardFor, type CatalogRow } from "../catalog";
 import { cycleCount, unitsToSend } from "./pizza";
 
 export const entryFields = (e: RegistrationEntry): EntryFields => ({
@@ -98,3 +99,13 @@ export function canPickBoss(cand: { boss: string; cycle: "weekly" | "monthly" },
 
 // Is there any catalog boss left to pick for this character? When not, the add cell is hidden.
 export const hasPickableBoss = (catalog: { boss: string; cycle: "weekly" | "monthly" }[], c: PickCtx): boolean => catalog.some((r) => canPickBoss(r, c));
+
+// Swap an entry to another catalog row: title, cycle, party (capped) and reward follow the row; minutes, doping and memo stay.
+export const swapFields = (cur: Pick<EntryFields, "partySize">, r: CatalogRow): Partial<EntryFields> => {
+  const party = Math.min(cur.partySize, r.maxParty);
+  return { title: catalogTitle(r), cycle: r.cycle, partySize: party, rewardMeso: rewardFor(r.price, party) };
+};
+
+// The other difficulties of the same boss that may be picked in place of the entry (the same rule as the picker's swap).
+export const sameBossRows = (catalog: CatalogRow[], row: CatalogRow, c: PickCtx): CatalogRow[] =>
+  catalog.filter((r) => r.boss === row.boss && canPickBoss(r, c));

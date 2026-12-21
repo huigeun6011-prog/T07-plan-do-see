@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { EntryFields } from "../lib/changes";
 import { emptyDraft, setTodo } from "../lib/ui/draft";
 import { applyDraftToWeek, baselineOf, bossLimitReached, isLockedDone, validateFields } from "../lib/ui/week-draft";
-import { hasPickableBoss } from "../lib/ui/week-draft";
+import { hasPickableBoss, sameBossRows, swapFields } from "../lib/ui/week-draft";
 import type { WeekData } from "../db/week";
 import type { RegistrationData } from "../db/register";
 
@@ -107,5 +107,15 @@ describe("hasPickableBoss", () => {
   it("true while the monthly boss is free at 12, or an unregistered boss is left below 12", () => {
     expect(hasPickableBoss(cat, ctx(12, ["스우", "윌"]))).toBe(true);
     expect(hasPickableBoss(cat, ctx(2, ["스우"]))).toBe(true);
+  });
+});
+
+describe("difficulty swap", () => {
+  const row = (difficulty: string, o: object = {}): never => ({ boss: "카링", difficulty, cycle: "weekly", maxParty: 3, price: 900_000_000, bronze: 0, silver: 0, gold: 0, ...o }) as never;
+  const rows = [row("이지", { price: 300_000_000, maxParty: 2 }), row("노멀"), row("하드"), row("노멀", { boss: "스우" })] as never[];
+  const ctx = { weeklyCount: 1, taken: new Set(["카링"]), replacing: { boss: "카링", cycle: "weekly" as const } };
+  it("keeps only the same boss and caps party and reward", () => {
+    expect(sameBossRows(rows, rows[1], ctx).map((r) => r.difficulty)).toEqual(["이지", "노멀", "하드"]);
+    expect(swapFields({ partySize: 3 }, rows[0])).toEqual({ title: "이지 카링", cycle: "weekly", partySize: 2, rewardMeso: 150_000_000 });
   });
 });
