@@ -381,7 +381,7 @@ export function HomeScreen({ owner, week: initialWeek, reg: initialReg, catalog,
       )}
       <div className="pd-busyw" inert={locked}>{/* nothing can be edited while a request is in flight */}
         {edit ? (
-          <EditView reg={reg} base={base} draft={draft} setDraft={setD} catalog={catalog} icons={icons} failed={failed} reader={reader} />
+          <EditView reg={reg} base={base} draft={draft} setDraft={setD} catalog={catalog} icons={icons} failed={failed} reader={reader} onChanged={() => void refreshWeek()} />
         ) : (
           <WeekView
             data={view} edits={{ base, setDraft: setD, failed, finishTiming, undoTiming }} colors={colors} rank={rank} onEdit={() => go("edit")} pick={planner.pickMode(dayOpen)}

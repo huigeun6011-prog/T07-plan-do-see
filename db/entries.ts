@@ -9,7 +9,7 @@ import { type EntryInput, type PeriodKind, validateEntry, validateId, validatePe
 export type EntryRow = ReturnType<typeof validateEntry> & {
   id: string;
   root_id: string;
-  use_yn: "Y" | "N";
+  use_yn: "Y" | "N" | "H";
   created_at: Date;
 };
 
@@ -148,12 +148,16 @@ export async function editEntry(
   }
 }
 
-export async function deleteEntry(sql: SqlClient, owner: OwnerId, rootId: string, now?: Date): Promise<boolean> {
+// Missions only (the same test as entryKind). 'H' = hidden: no read sees it, like 'N', but restoreEntry can bring it back.
+const MISSION_SQL = `tags @> ARRAY['mission'] AND NOT tags @> ARRAY['boss']`;
+
+async function retireEntry(sql: SqlClient, owner: OwnerId, rootId: string, to: "N" | "H", now?: Date): Promise<boolean> {
   const root = validateId(rootId, "root_id");
   const [[result]] = await sql.transaction((tx) => [
     tx`
       WITH retired AS (
-        UPDATE entry SET use_yn = 'N' WHERE owner_id = ${owner} AND root_id = ${root} AND use_yn = 'Y'
+        UPDATE entry SET use_yn = ${to} WHERE owner_id = ${owner} AND root_id = ${root} AND use_yn = 'Y'
+          AND (${tx.unsafe(to === "H" ? MISSION_SQL : "true")})
           AND EXISTS (
             SELECT 1 FROM game_character c WHERE c.id = entry.character_id AND c.owner_id = ${owner} AND c.use_yn = 'Y'
           )
@@ -164,6 +168,48 @@ export async function deleteEntry(sql: SqlClient, owner: OwnerId, rootId: string
     ...(now === undefined ? [] : [lockRegistrationTodos(tx, owner, root, now), syncRecurringTodos(tx, owner, root, now)]),
   ], { isolationLevel: "ReadCommitted" });
   return result.retired === "1";
+}
+
+export async function deleteEntry(sql: SqlClient, owner: OwnerId, rootId: string, now?: Date): Promise<boolean> {
+  return retireEntry(sql, owner, rootId, "N", now);
+}
+
+export async function hideEntry(sql: SqlClient, owner: OwnerId, rootId: string, now?: Date): Promise<boolean> {
+  return retireEntry(sql, owner, rootId, "H", now);
+}
+
+export async function restoreEntry(sql: SqlClient, owner: OwnerId, rootId: string, now?: Date): Promise<boolean> {
+  const root = validateId(rootId, "root_id");
+  try {
+    const [[result]] = await sql.transaction((tx) => [
+      tx`
+        WITH restored AS (
+          UPDATE entry SET use_yn = 'Y' WHERE owner_id = ${owner} AND root_id = ${root} AND use_yn = 'H'
+            AND EXISTS (
+              SELECT 1 FROM game_character c WHERE c.id = entry.character_id AND c.owner_id = ${owner} AND c.use_yn = 'Y'
+            )
+          RETURNING id
+        )
+        SELECT set_config('pds.entry_retired', (SELECT count(*)::text FROM restored), true) AS restored
+      `,
+      ...(now === undefined ? [] : [lockRegistrationTodos(tx, owner, root, now), syncRecurringTodos(tx, owner, root, now)]),
+    ], { isolationLevel: "ReadCommitted" });
+    return result.restored === "1";
+  } catch (error) {
+    throwEntryError(error);
+  }
+}
+
+export async function listHiddenEntries(sql: SqlClient, owner: OwnerId): Promise<Entry[]> {
+  const rows = await sql`
+    SELECT * FROM entry
+    WHERE owner_id = ${owner} AND use_yn = 'H'
+      AND EXISTS (
+        SELECT 1 FROM game_character c WHERE c.id = entry.character_id AND c.owner_id = ${owner} AND c.use_yn = 'Y'
+      )
+    ORDER BY character_id, sort_order, id
+  ` as EntryRow[];
+  return rows.map(serializeEntry);
 }
 
 export async function getActiveEntry(sql: SqlClient, owner: OwnerId, rootId: string): Promise<Entry | null> {

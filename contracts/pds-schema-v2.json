@@ -18,6 +18,7 @@
     "period_kind": ["weekly", "monthly", "event", "daily"],
     "pick_source": ["recommended", "own"],
     "use_yn": ["Y", "N"],
+    "entry_use_yn": ["Y", "N", "H"],
     "character_color": [
       "#f0c0bc", "#f8c9b0", "#f0d8bc", "#f7df9c", "#eeeeb4", "#d5e6a8",
       "#c9eeb4", "#b6eeb4", "#b4eec1", "#b5e0c8", "#b4eedd", "#b3e2e0",
@@ -74,7 +75,7 @@
         "Period kind is weekly or monthly.",
         "Clear minutes are null or at least 1. Party size and target count are at least 1.",
         "Reward meso is nonnegative.",
-        "Use flag is Y or N."
+        "Use flag is Y, N or H (H = hidden mission, kept out of every read until restored)."
       ]
     },
     "plan": {

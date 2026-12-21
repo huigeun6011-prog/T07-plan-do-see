@@ -1,7 +1,7 @@
 import { OWNER_A } from "./helpers/owners";
 import { describe, expect, it } from "vitest";
 import { createCharacter, getCharacter, listCharacters, renameCharacter, setCharacterColor, setCharacterOrder } from "../db/characters";
-import { createEntry, deleteEntry, editEntry, getEntryHistory, listEntries } from "../db/entries";
+import { createEntry, deleteEntry, editEntry, getEntryHistory, hideEntry, listEntries, listHiddenEntries, restoreEntry } from "../db/entries";
 import { completeTodo, listRuns, uncompleteTodo } from "../db/runs";
 import { getTodo, listTodos } from "../db/todos";
 import { type EntryInput, ValidationError } from "../lib/validate";
@@ -210,5 +210,35 @@ describe("characters and registrations", () => {
     await expect(ids({ character_id: second.id })).resolves.toEqual([monthly.id, weekly.id]);
     await expect(ids({ character_id: character.id, period_kind: "monthly" })).resolves.toEqual([]);
     await expect(ids({ character_id: second.id, period_kind: "monthly" })).resolves.toEqual([monthly.id]);
+  });
+  it("hides a mission like a delete (entry and todo vanish) and restores it with its todo", async () => {
+    const now = new Date("2026-11-28T00:00:00Z");
+    const character = await createCharacter(sql, OWNER_A, "Owner");
+    const mission = await createEntry(sql, OWNER_A, { ...base, character_id: character.id, title: "Mission" }, now);
+    const boss = await createEntry(sql, OWNER_A, { ...base, character_id: character.id, title: "Boss", tags: ["boss"] }, now);
+    expect(await listTodos(sql, OWNER_A, {}, now)).toHaveLength(2);
+
+    await expect(hideEntry(sql, OWNER_A, boss.root_id, now)).resolves.toBe(false); // bosses cannot be hidden
+    await expect(hideEntry(sql, OWNER_A, mission.root_id, now)).resolves.toBe(true);
+    await expect(hideEntry(sql, OWNER_A, mission.root_id, now)).resolves.toBe(false);
+    expect((await listEntries(sql, OWNER_A)).map((e) => e.title)).toEqual(["Boss"]);
+    expect((await listTodos(sql, OWNER_A, {}, now)).map((t) => t.title)).toEqual(["Boss"]);
+    expect((await listHiddenEntries(sql, OWNER_A)).map((e) => e.root_id)).toEqual([mission.root_id]);
+    await expect(deleteEntry(sql, OWNER_A, mission.root_id, now)).resolves.toBe(false); // hidden is not live
+
+    await expect(restoreEntry(sql, OWNER_A, mission.root_id, now)).resolves.toBe(true);
+    await expect(restoreEntry(sql, OWNER_A, mission.root_id, now)).resolves.toBe(false);
+    expect((await listEntries(sql, OWNER_A)).map((e) => e.title)).toEqual(["Mission", "Boss"]);
+    expect((await listTodos(sql, OWNER_A, {}, now)).map((t) => t.title).sort()).toEqual(["Boss", "Mission"]);
+    await expect(listHiddenEntries(sql, OWNER_A)).resolves.toEqual([]);
+  }, 30_000);
+
+  it("refuses to restore a hidden mission whose title was taken meanwhile", async () => {
+    const character = await createCharacter(sql, OWNER_A, "Owner");
+    const mission = await createEntry(sql, OWNER_A, { ...base, character_id: character.id, title: "Mission" });
+    await hideEntry(sql, OWNER_A, mission.root_id);
+    await createEntry(sql, OWNER_A, { ...base, character_id: character.id, title: "Mission" });
+    await expect(restoreEntry(sql, OWNER_A, mission.root_id)).rejects.toMatchObject({ field: "title" });
+    expect((await listHiddenEntries(sql, OWNER_A)).map((e) => e.root_id)).toEqual([mission.root_id]);
   });
 });
