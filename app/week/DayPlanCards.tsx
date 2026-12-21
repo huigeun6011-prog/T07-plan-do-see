@@ -54,7 +54,7 @@ export function PlanCards({ segments, names, colors, renderTile, earlier, render
             {(planSide || after.length > 0) && <div className="pd-hrow">
               {before.map((pick) => <div key={pick.todo_id} className="pd-hrun">{renderEarlier?.(pick, name ?? "")}</div>)}
               {!!groups.length && (onMove && groups.length > 1
-                ? <SortableRow id={`pd-day-${i}`} live={groups} className="pd-hruns" body={tile} onMove={onMove}
+                ? <SortableRow id={`pd-day-${i}`} live={groups} className="pd-hruns" liftClass="pd-hrun" body={tile} onMove={onMove}
                   tile={(g) => <SortableTile key={g.id} id={g.id} className="pd-hrun pd-daydrag">{tile(g)}</SortableTile>} />
                 : <div className="pd-hruns">{groups.map((g) => <div key={g.id} className="pd-hrun">{tile(g)}</div>)}</div>)}
               {after.length > 0 && (
