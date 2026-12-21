@@ -11,7 +11,7 @@ const todo = (o: object) => ({ id: "t", entry_id: "e", title: "하드 스우", t
   expected_minutes: 10, target_count: 1, done_n: 0, is_done: false, today_units: 0, today_done: false, other_days_units: 0, last_run_date: null, last_run_minutes: null, ...o });
 const group = (todos: object[]) => ({ character: { id: "c1", name: "비숍", color: null }, bosses: todos, missions: [], others: [], totals: {} });
 const week = { today: "2026-12-01", weekly: { plan: {}, groups: [group([todo({ id: "t1" }), todo({ id: "t2", kind: "mission", target_count: 4, other_days_units: 1, entry_id: "e2", meso: 0 })])] }, monthly: { plan: {}, groups: [] }, totals: {}, summary: {} } as unknown as WeekData;
-const reg = { characters: [{ character: { id: "c1", name: "비숍", color: null }, entries: [] }] } as unknown as RegistrationData;
+const reg = { characters: [{ character: { id: "c1", name: "비숍", color: null }, entries: [] }], hidden: [] } as unknown as RegistrationData;
 const base = baselineOf(week, reg);
 
 describe("summary recompute", () => {

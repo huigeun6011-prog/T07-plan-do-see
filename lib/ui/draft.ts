@@ -10,7 +10,7 @@ export type Draft = {
   v: 1;
   todos: Record<string, TodoDraft>;
   chars: { added: NewChar[]; rename: Record<string, string>; color: Record<string, string | null>; hidden: string[]; order: string[] | null };
-  entries: { added: NewEntry[]; edit: Record<string, Partial<EntryFields>>; deleted: string[]; order: Record<string, string[]> };
+  entries: { added: NewEntry[]; edit: Record<string, Partial<EntryFields>>; deleted: string[]; order: Record<string, string[]>; hide?: Record<string, boolean> }; // hide: root id -> wanted hidden state (missions)
   // What each change was made against (set on the first change; older drafts have none and fall back to the current base):
   editVer?: Record<string, string>; // entry root id -> the entry version it was edited against
   todoDate?: Record<string, string>; // todo id -> the Seoul date its check was made on
@@ -24,7 +24,7 @@ export const emptyDraft = (): Draft => ({
 
 // What the server last told us; the draft is compared against it.
 export type BaseTodo = { is_done: boolean; target_count: number; today_units: number; minutes: number | null };
-export type BaseEntry = { rootId: string; version: string; ownerId: string; fields: EntryFields };
+export type BaseEntry = { rootId: string; version: string; ownerId: string; fields: EntryFields; hidden?: boolean }; // hidden ones come last
 export type Baseline = {
   today: string;
   chars: { id: string; name: string; color: string | null }[]; // in server order
@@ -57,22 +57,26 @@ export function toChanges(draft: Draft, base: Baseline): Keyed[] {
   // Order matters on the server: deletes first (they free weekly boss slots), then edits, then adds, then orders.
   const gone = new Set(draft.entries.deleted);
   const baseEntry = new Map(base.entries.map((e) => [e.rootId, e]));
+  const hide = draft.entries.hide ?? {};
+  const nowHidden = hiddenNow(draft, base); // restores come before edits, hides after them
   for (const rootId of draft.entries.deleted) if (baseEntry.has(rootId)) push(`entry.delete:${rootId}`, { op: "entry.delete", rootId });
+  for (const [rootId, want] of Object.entries(hide)) if (!want && baseEntry.get(rootId)?.hidden && !gone.has(rootId)) push(`entry.restore:${rootId}`, { op: "entry.restore", rootId });
   for (const [rootId, patch] of Object.entries(draft.entries.edit)) {
     const b = baseEntry.get(rootId);
-    if (!b || gone.has(rootId)) continue;
+    if (!b || gone.has(rootId) || (b.hidden && nowHidden.has(rootId))) continue;
     const diff = Object.fromEntries(Object.entries(patch).filter(([k, v]) => !same(v, b.fields[k as keyof EntryFields])));
     if (Object.keys(diff).length) push(`entry.edit:${rootId}`, { op: "entry.edit", rootId, expectedVersion: draft.editVer?.[rootId] ?? b.version, fields: diff });
   }
+  for (const [rootId, want] of Object.entries(hide)) if (want && baseEntry.has(rootId) && !baseEntry.get(rootId)!.hidden && !gone.has(rootId)) push(`entry.hide:${rootId}`, { op: "entry.hide", rootId });
   for (const e of draft.entries.added) {
     if (hidden.has(e.ownerId)) continue;
     push(`entry.add:${e.tempId}`, { op: "entry.add", tempId: e.tempId, characterId: e.ownerId, fields: e.fields });
   }
   for (const [owner, ids] of Object.entries(draft.entries.order)) {
     if (hidden.has(owner)) continue;
-    const final = ids.filter((id) => !gone.has(id));
+    const final = ids.filter((id) => !gone.has(id) && !nowHidden.has(id));
     // The saved order, then what this batch appends (the server appends new entries): that is the default, nothing to send.
-    const before = [...base.entries.filter((e) => e.ownerId === owner && !gone.has(e.rootId)).map((e) => e.rootId), ...draft.entries.added.filter((e) => e.ownerId === owner).map((e) => e.tempId)];
+    const before = [...base.entries.filter((e) => e.ownerId === owner && !gone.has(e.rootId) && !nowHidden.has(e.rootId)).map((e) => e.rootId), ...draft.entries.added.filter((e) => e.ownerId === owner).map((e) => e.tempId)];
     if (!same(final, before)) push(`entries.order:${owner}`, { op: "entries.order", characterId: owner, rootIds: final });
   }
 
@@ -96,6 +100,13 @@ export function toChanges(draft: Draft, base: Baseline): Keyed[] {
   }
   return out;
 }
+
+// Root ids of the missions that are hidden once the draft is applied (the saved state, then the draft's wish).
+export const hiddenNow = (draft: Draft, base: Baseline): Set<string> => {
+  const out = new Set(base.entries.filter((e) => e.hidden).map((e) => e.rootId));
+  for (const [id, want] of Object.entries(draft.entries.hide ?? {})) { if (want) out.add(id); else out.delete(id); }
+  return out;
+};
 
 export const changeCount = (draft: Draft, base: Baseline): number => toChanges(draft, base).length;
 
@@ -160,6 +171,10 @@ export function afterApply(draft: Draft, applied: Keyed[], ids: Record<string, s
         break;
       }
       case "entry.delete": d.entries.deleted = d.entries.deleted.filter((x) => x !== c.rootId); break;
+      case "entry.hide": case "entry.restore":
+        if (d.entries.hide?.[c.rootId] === (c.op === "entry.hide")) delete d.entries.hide[c.rootId];
+        if (d.entries.hide && !Object.keys(d.entries.hide).length) delete d.entries.hide;
+        break;
       case "entries.order": {
         const cur = d.entries.order[c.characterId];
         if (cur && same(cur.filter((x) => !gone.has(x)), c.rootIds)) delete d.entries.order[c.characterId];
@@ -277,6 +292,10 @@ export function normalizeDraft(draft: Draft, base: Baseline): Draft {
     if (!Object.keys(patch).length) delete d.entries.edit[id];
   }
   d.entries.deleted = d.entries.deleted.filter((id) => baseEntry.has(id));
+  if (d.entries.hide) {
+    for (const [id, want] of Object.entries(d.entries.hide)) if (!baseEntry.has(id) || want === !!baseEntry.get(id)!.hidden) delete d.entries.hide[id];
+    if (!Object.keys(d.entries.hide).length) delete d.entries.hide;
+  }
   for (const [owner, order] of Object.entries(d.entries.order)) {
     const known = new Set([...base.entries.filter((e) => e.ownerId === owner).map((e) => e.rootId), ...d.entries.added.filter((e) => e.ownerId === owner).map((e) => e.tempId)]);
     const ids = order.filter((id) => known.has(id));
@@ -307,6 +326,11 @@ export function editEntry(draft: Draft, rootId: string, patch: Partial<EntryFiel
   const added = draft.entries.added.find((e) => e.tempId === rootId);
   if (added) return { ...draft, entries: { ...draft.entries, added: draft.entries.added.map((e) => (e === added ? { ...e, fields: { ...e.fields, ...patch } } : e)) } };
   return { ...draft, entries: { ...draft.entries, edit: { ...draft.entries.edit, [rootId]: { ...draft.entries.edit[rootId], ...patch } } } };
+}
+
+// Hide or restore a registered mission (the server applies it with the other changes).
+export function hideEntry(draft: Draft, rootId: string, on: boolean): Draft {
+  return { ...draft, entries: { ...draft.entries, hide: { ...draft.entries.hide, [rootId]: on } } };
 }
 
 // Delete: a new entry just disappears; a registered one is marked (undo = unmark).
@@ -353,7 +377,7 @@ export function isDraft(x: unknown): x is Draft {
     && Array.isArray(chars.added) && chars.added.every((c) => isObj(c) && isStr(c.tempId) && isStr(c.name) && strOrNull(c.color))
     && mapOf(chars.rename, isStr) && mapOf(chars.color, strOrNull) && strArray(chars.hidden) && (chars.order === null || strArray(chars.order))
     && Array.isArray(entries.added) && entries.added.every((e) => isObj(e) && isStr(e.tempId) && isStr(e.ownerId) && fieldsOk(e.fields))
-    && mapOf(entries.edit, patchOk) && strArray(entries.deleted) && mapOf(entries.order, strArray)
+    && mapOf(entries.edit, patchOk) && (entries.hide === undefined || mapOf(entries.hide, (v) => typeof v === "boolean")) && strArray(entries.deleted) && mapOf(entries.order, strArray)
     && (x.editVer === undefined || mapOf(x.editVer, isStr)) && (x.todoDate === undefined || mapOf(x.todoDate, isStr)) && (x.pickMiss === undefined || mapOf(x.pickMiss, missOk));
 }
 

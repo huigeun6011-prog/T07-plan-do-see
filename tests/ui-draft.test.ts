@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EntryFields } from "../lib/changes";
-import { afterApply, deleteEntry, dropStaleTodos, editEntry, emptyDraft, moveInList, parseDraft, setTodo, toChanges, type Baseline } from "../lib/ui/draft";
+import { afterApply, deleteEntry, hideEntry, dropStaleTodos, editEntry, emptyDraft, moveInList, parseDraft, setTodo, toChanges, type Baseline } from "../lib/ui/draft";
 
 const f = (o: Partial<EntryFields> = {}): EntryFields => ({ kind: "boss", title: "하드 스우", minutes: 10, partySize: 1, rewardMeso: 100, doping: "base", memo: "", targetCount: 1, cycle: "weekly", ...o });
 const base: Baseline = {
@@ -234,4 +234,34 @@ describe("a skipped default order does not linger", () => {
 it("an import order equal to the saved order records nothing", () => {
   const d = { ...emptyDraft(), entries: { ...emptyDraft().entries, order: { c1: ["e1", "e2"] } } };
   expect(normalizeDraft(d, base).entries.order).toEqual({});
+});
+
+describe("hiding missions is a draft change", () => {
+  const hb: Baseline = { ...base, entries: [...base.entries, { rootId: "e3", version: "v3", ownerId: "c1", fields: f({ title: "숨김", kind: "mission" }), hidden: true }] };
+  const hops = (d: ReturnType<typeof emptyDraft>) => toChanges(d, hb).map((k) => k.change);
+  it("sends hide and restore only when the wish differs from the saved state", () => {
+    expect(hops(hideEntry(emptyDraft(), "e2", true))).toEqual([{ op: "entry.hide", rootId: "e2" }]);
+    expect(hops(hideEntry(emptyDraft(), "e3", false))).toEqual([{ op: "entry.restore", rootId: "e3" }]);
+    expect(hops(hideEntry(emptyDraft(), "e2", false))).toEqual([]);
+    expect(hops(hideEntry(emptyDraft(), "e3", true))).toEqual([]);
+  });
+  it("restore goes before edits, hide after them, and a hidden entry leaves the order", () => {
+    let d = editEntry(emptyDraft(), "e3", { memo: "m" });
+    d = hideEntry(hideEntry(d, "e3", false), "e2", true);
+    d = editEntry(d, "e2", { minutes: 3 });
+    d = { ...d, entries: { ...d.entries, order: { c1: ["e3", "e2", "e1"] } } };
+    expect(hops(d).map((c) => c.op)).toEqual(["entry.restore", "entry.edit", "entry.edit", "entry.hide", "entries.order"]);
+    expect(hops(d).at(-1)).toMatchObject({ rootIds: ["e3", "e1"] });
+  });
+  it("an edit of a mission that stays hidden is not sent; normalize drops no-op wishes; afterApply clears the wish", () => {
+    expect(hops(editEntry(emptyDraft(), "e3", { memo: "m" }))).toEqual([]);
+    const d = hideEntry(hideEntry(emptyDraft(), "e2", false), "e3", true);
+    expect(normalizeDraft(d, hb).entries.hide).toBeUndefined();
+    const w = hideEntry(emptyDraft(), "e2", true);
+    expect(afterApply(w, toChanges(w, hb), {}).entries.hide).toBeUndefined();
+  });
+  it("a stored draft with a hide map is valid, a bad one is dropped", () => {
+    expect(parseDraft(JSON.stringify(hideEntry(emptyDraft(), "e2", true)))).not.toBeNull();
+    expect(parseDraft(JSON.stringify({ ...emptyDraft(), entries: { ...emptyDraft().entries, hide: { e2: "yes" } } }))).toBeNull();
+  });
 });

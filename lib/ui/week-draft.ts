@@ -24,6 +24,7 @@ export function baselineOf(week: WeekData, reg: RegistrationData): Baseline {
   const entries: BaseEntry[] = reg.characters.flatMap(({ character, entries }) =>
     entries.map((e) => ({ rootId: e.root_id, version: e.version_id, ownerId: character.id, fields: entryFields(e) })),
   );
+  entries.push(...reg.hidden.filter((e) => e.character_id !== null).map((e) => ({ rootId: e.root_id, version: e.id, ownerId: String(e.character_id), fields: entryFields({ ...e, version_id: e.id }), hidden: true })));
   return { today: week.today, chars: reg.characters.map((g) => ({ id: g.character.id, name: g.character.name, color: g.character.color })), entries, todos };
 }
 

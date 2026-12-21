@@ -8,7 +8,7 @@ import { bossLimitReached, entryFields, validateFields } from "./week-draft";
 
 // The edit screen's view of "registered data + draft". Pure, so it is testable without React.
 export type EOwner = { id: string; name: string; color: string | null; isNew: boolean; hidden: boolean };
-export type EEntry = { id: string; ownerId: string; fields: EntryFields; isNew: boolean; deleted: boolean; edited: boolean };
+export type EEntry = { id: string; ownerId: string; fields: EntryFields; isNew: boolean; deleted: boolean; edited: boolean; hidden: boolean };
 
 export function ownersOf(reg: RegistrationData, d: Draft): EOwner[] {
   const real = reg.characters.map((g) => g.character);
@@ -28,25 +28,28 @@ export function ownersOf(reg: RegistrationData, d: Draft): EOwner[] {
 
 export function entriesOf(reg: RegistrationData, d: Draft, ownerId: string): EEntry[] {
   const group = reg.characters.find((g) => g.character.id === ownerId);
-  const base = (group?.entries ?? []).map((e) => ({ id: e.root_id, fields: entryFields(e) }));
+  const hid = reg.hidden.filter((e) => String(e.character_id) === ownerId);
+  const base = [...(group?.entries ?? []).map((e) => ({ id: e.root_id, fields: entryFields(e) })), ...hid.map((e) => ({ id: e.root_id, fields: entryFields({ ...e, version_id: e.id }) }))];
+  const wasHidden = new Set(hid.map((e) => e.root_id));
   const added = d.entries.added.filter((e) => e.ownerId === ownerId).map((e) => ({ id: e.tempId, fields: e.fields }));
   const all = [...base, ...added];
   const saved = d.entries.order[ownerId];
   const ordered = saved ? [...saved.map((id) => all.find((x) => x.id === id)).filter((x): x is (typeof all)[number] => !!x), ...all.filter((x) => !saved.includes(x.id))] : all;
   const gone = new Set(d.entries.deleted);
   return ordered.map((e) => ({
-    id: e.id, ownerId, isNew: added.some((a) => a.id === e.id), deleted: gone.has(e.id), edited: !!d.entries.edit[e.id],
+    id: e.id, ownerId, isNew: added.some((a) => a.id === e.id), deleted: gone.has(e.id), edited: !!d.entries.edit[e.id] || (d.entries.hide?.[e.id] ?? wasHidden.has(e.id)) !== wasHidden.has(e.id),
+    hidden: d.entries.hide?.[e.id] ?? wasHidden.has(e.id),
     fields: { ...e.fields, ...d.entries.edit[e.id] },
   }));
 }
 
 export const entryOrder = (reg: RegistrationData, d: Draft, ownerId: string): string[] => entriesOf(reg, d, ownerId).map((e) => e.id);
 
-export const liveFields = (entries: EEntry[]): EntryFields[] => entries.filter((e) => !e.deleted).map((e) => e.fields);
+export const liveFields = (entries: EEntry[]): EntryFields[] => entries.filter((e) => !e.deleted && !e.hidden).map((e) => e.fields);
 
 // First problem of one owner's entries, or null: limit of 12 weekly bosses, duplicate names, field rules.
 export function ownerProblem(entries: EEntry[], catalog: CatalogRow[]): string | null {
-  const live = entries.filter((e) => !e.deleted);
+  const live = entries.filter((e) => !e.deleted && !e.hidden);
   const weeklyBosses = live.filter((e) => e.fields.kind === "boss" && e.fields.cycle === "weekly").length;
   if (weeklyBosses > MAX_WEEKLY_BOSSES_PER_CHARACTER) return `주간 보스는 ${MAX_WEEKLY_BOSSES_PER_CHARACTER}개까지`;
   const seen = new Set<string>();

@@ -19,6 +19,8 @@ export type Change =
   | { op: "entry.add"; tempId: string; characterId: string; fields: EntryFields }
   | { op: "entry.edit"; rootId: string; expectedVersion: string; fields: Partial<EntryFields> }
   | { op: "entry.delete"; rootId: string }
+  | { op: "entry.hide"; rootId: string }
+  | { op: "entry.restore"; rootId: string }
   | { op: "entries.order"; characterId: string; rootIds: string[] }
   | { op: "todo.done"; todoId: string; done: boolean; runDate: string }
   | { op: "todo.units"; todoId: string; units: number; runDate: string }

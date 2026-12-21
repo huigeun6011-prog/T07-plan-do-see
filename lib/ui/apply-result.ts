@@ -40,6 +40,11 @@ export function describeFailure(key: string, change: Change, serverMessage: stri
       break;
     }
     case "entry.delete": { const e = ctx.entry(change.rootId); label = `${e?.owner ?? "?"} · ${e?.fields.title ?? "?"} (삭제)`; break; }
+    case "entry.hide": case "entry.restore": {
+      const e = ctx.entry(change.rootId);
+      label = `${e?.owner ?? "?"} · ${e?.fields.title ?? "?"} (${change.op === "entry.hide" ? "숨기기" : "숨김 해제"})`;
+      break;
+    }
     case "entries.order": label = `${ctx.charName(change.characterId)} (순서)`; break;
     case "run.times": label = "시간 기록"; break;
     case "pick.miss": label = "사유"; break;

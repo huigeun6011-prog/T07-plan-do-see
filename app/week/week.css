@@ -522,4 +522,4 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-wtile[data-hid="1"] > * { opacity: .4; cursor: pointer; }
 .pd-wtile[data-hid="1"] > *:hover { opacity: .62; }
 .pd-editor[data-hid="1"] > :not(.pd-editacts), .pd-editor[data-hid="1"] .pd-editacts > :not(.pd-keep) { opacity: .45; }
-.pd-editor[data-hid="1"] .pd-keep { display: contents; }
+.pd-keep { display: contents; }

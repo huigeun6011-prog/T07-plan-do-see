@@ -321,9 +321,11 @@ describe("database owner access", () => {
         { op: "todo.miss", todoId: other.todo.id, reason: "Changed" },
         { op: "pick.miss", planId: other.daily.id, todoId: other.todo.id, reason: "Changed" },
         { op: "pick.miss", planId: own.daily.id, todoId: other.todo.id, reason: "Changed" },
+        { op: "entry.hide", rootId: other.entry.root_id },
+        { op: "entry.restore", rootId: other.entry.root_id },
       ], now, onChange)).resolves.toMatchObject({
         // Deleting a missing or inaccessible entry is an idempotent no-op.
-        results: [false, false, false, true, false, false, false, false, false].map((ok, index) => ({ index, ok })),
+        results: [false, false, false, true, false, false, false, false, false, false, false].map((ok, index) => ({ index, ok })),
       });
       await expect(applyChanges(sql, owner, [
         { op: "retro.decide", planId: other.root, changes: [] },

@@ -5,7 +5,7 @@ import { draftProblem, entriesOf, ownersOf, ownerProblem } from "../lib/ui/edit-
 import type { RegistrationData } from "../db/register";
 
 const entry = (root_id: string, title: string) => ({ root_id, version_id: "v" + root_id, id: "v" + root_id, title, tags: ["boss"], clear_minutes: 10, reward_meso: "1", party_size: 1, doping: "base", memo: "", target_count: 1, period_kind: "weekly", character_id: "c1" });
-const reg = { characters: [{ character: { id: "c1", name: "비숍", color: null }, entries: [entry("e1", "하드 스우"), entry("e2", "노멀 윌")] }, { character: { id: "c2", name: "계정", color: "#b5e0c8" }, entries: [] }] } as unknown as RegistrationData;
+const reg = { characters: [{ character: { id: "c1", name: "비숍", color: null }, entries: [entry("e1", "하드 스우"), entry("e2", "노멀 윌")] }, { character: { id: "c2", name: "계정", color: "#b5e0c8" }, entries: [] }], hidden: [] } as unknown as RegistrationData;
 
 describe("owners", () => {
   it("applies rename, color, hide, order and appends new ones", () => {
@@ -33,7 +33,7 @@ describe("entries", () => {
 });
 
 describe("problems", () => {
-  const boss = (i: number) => ({ id: "b" + i, ownerId: "c1", isNew: false, deleted: false, edited: false, fields: { kind: "boss", title: "보스" + i, minutes: 5, partySize: 1, rewardMeso: 1, doping: "base", memo: "", targetCount: 1, cycle: "weekly" } as EntryFields });
+  const boss = (i: number) => ({ id: "b" + i, ownerId: "c1", isNew: false, deleted: false, edited: false, hidden: false, fields: { kind: "boss", title: "보스" + i, minutes: 5, partySize: 1, rewardMeso: 1, doping: "base", memo: "", targetCount: 1, cycle: "weekly" } as EntryFields });
   it("13 weekly bosses fail, a deleted draft frees its place at once", () => {
     const list = Array.from({ length: 13 }, (_, i) => boss(i));
     expect(ownerProblem(list, [])).toMatch("12");
@@ -68,5 +68,20 @@ describe("moveWithinGroup", () => {
   });
   it("missions move independently of bosses", () => {
     expect(moveWithinGroup(all, ["m1", "m2"], "m2", "m1")).toEqual(["b1", "m2", "b2", "x", "b3", "m1"]);
+  });
+});
+
+describe("hidden missions in the edit model", () => {
+  const hreg = { ...reg, hidden: [{ ...entry("h1", "숨김"), tags: ["mission"] }] } as unknown as RegistrationData;
+  it("lists saved hidden missions as hidden, a draft wish flips them, and hidden ones do not count in problems", () => {
+    const list = entriesOf(hreg, emptyDraft(), "c1");
+    expect(list.find((e) => e.id === "h1")).toMatchObject({ hidden: true, edited: false });
+    const d = { ...emptyDraft(), entries: { ...emptyDraft().entries, hide: { h1: false, e2: true } } };
+    const next = entriesOf(hreg, d, "c1");
+    expect(next.find((e) => e.id === "h1")).toMatchObject({ hidden: false, edited: true });
+    expect(next.find((e) => e.id === "e2")).toMatchObject({ hidden: true, edited: true });
+    const dup = { ...hreg, hidden: [{ ...entry("h2", "하드 스우"), tags: ["mission"] }] } as unknown as RegistrationData;
+    expect(ownerProblem(entriesOf(dup, emptyDraft(), "c1"), [])).toBeNull();
+    expect(ownerProblem(entriesOf(dup, { ...emptyDraft(), entries: { ...emptyDraft().entries, hide: { h2: false } } }, "c1"), [])).toMatch("이미");
   });
 });

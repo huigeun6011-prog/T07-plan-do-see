@@ -482,3 +482,30 @@ describe("edit mode changes", () => {
     expect((await loadWeek(sql, OWNER_A, now)).summary.monthly.characters).toEqual([]);
   }, 30_000);
 });
+
+describe("hide and restore through the batch", () => {
+  const sql = useTestDatabase();
+  it("hides with a rename in one request, drops the todo, restores it, and refuses bosses and other owners", async () => {
+    const c = await createCharacter(sql, OWNER_A, "A");
+    const applied = await applyChanges(sql, OWNER_A, [
+      { op: "entry.add", tempId: "m", characterId: c.id, fields: mission },
+      { op: "entry.add", tempId: "b", characterId: c.id, fields: { ...mission, kind: "boss", title: "Boss" } },
+    ], now);
+    const [m, b] = applied.results.map((r) => (r.ok ? r.id! : ""));
+    const todos = async () => (await listTodos(sql, OWNER_A, {}, now)).map((t) => t.title).sort();
+    expect(await todos()).toEqual(["Boss", "Hunt"]);
+    const hide = await applyChanges(sql, OWNER_A, [
+      { op: "character.rename", characterId: c.id, name: "Renamed" },
+      { op: "entry.hide", rootId: m },
+      { op: "entry.hide", rootId: b },
+    ], now);
+    expect(hide.results.map((r) => r.ok)).toEqual([true, true, false]);
+    expect(await todos()).toEqual(["Boss"]);
+    expect((await listEntries(sql, OWNER_A)).map((e) => e.title)).toEqual(["Boss"]);
+    const foreign = await applyChanges(sql, OWNER_B, [{ op: "entry.restore", rootId: m }], now);
+    expect(foreign.results[0].ok).toBe(false);
+    const restore = await applyChanges(sql, OWNER_A, [{ op: "entry.restore", rootId: m }, { op: "entry.restore", rootId: m }], now);
+    expect(restore.results.map((r) => r.ok)).toEqual([true, false]);
+    expect(await todos()).toEqual(["Boss", "Hunt"]);
+  }, 30_000);
+});

@@ -10,7 +10,7 @@ import {
 import type { SqlClient } from "./client";
 import { decideWeekRetro } from "./weekly-retro";
 import { setPickMissReason } from "./day-plan";
-import { createEntry, deleteEntry, editEntry, getActiveEntry, type Entry } from "./entries";
+import { createEntry, deleteEntry, editEntry, getActiveEntry, hideEntry, restoreEntry, type Entry } from "./entries";
 import { reorderCharacters, reorderOwnerEntries } from "./register";
 import { completeTodo, LOCKED_RUN_MESSAGE, setMissReason, setRunMinutes, setRunTimes, uncompleteTodo, type TodoRunMode } from "./runs";
 
@@ -156,6 +156,12 @@ export async function applyChanges(
       }
       case "entry.delete":
         return { changed: await deleteEntry(sql, owner, resolve(change.rootId, "entry"), now) };
+      case "entry.hide":
+        if (!await hideEntry(sql, owner, resolve(change.rootId, "entry"), now)) throw new ValidationError("entry", "숨길 수 있는 미션이 아닙니다.");
+        return { changed: true };
+      case "entry.restore":
+        if (!await restoreEntry(sql, owner, resolve(change.rootId, "entry"), now)) throw new ValidationError("entry", "숨긴 미션이 아닙니다.");
+        return { changed: true };
       case "entries.order": {
         const id = resolve(change.characterId, "character");
         return { changed: await reorderOwnerEntries(sql, owner, id, change.rootIds.map((root) => resolve(root, "entry"))) > 0 };

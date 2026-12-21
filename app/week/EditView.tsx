@@ -7,7 +7,7 @@ import { CHARACTER_COLORS } from "../../lib/character-colors";
 import { bossImageUrl } from "../../lib/boss-icons";
 import { cellLetters, difficultyKey } from "../../lib/ui/boss-cell";
 import { CHARACTER_COLOR_NAMES } from "../../lib/ui/character-color-names";
-import { deleteEntry, editEntry, moveInList, type Baseline, type Draft } from "../../lib/ui/draft";
+import { deleteEntry, editEntry, hideEntry, moveInList, type Baseline, type Draft } from "../../lib/ui/draft";
 import { fillGroupSlots, moveWithinGroup, newCharProblem, entriesOf, entryOrder, liveFields, ownerProblem, ownersOf, type EEntry, type EOwner } from "../../lib/ui/edit-model";
 import { canPickBoss, entryFields, hasPickableBoss, sameBossRows, swapFields, weeklyBossCount, type PickCtx } from "../../lib/ui/week-draft";
 import { allCharacterColors } from "../../lib/ui/summary-chart";
@@ -22,7 +22,6 @@ import { CharacterFace, useJobs } from "../components/CharacterFace";
 import { jobInputValue, jobLabel, suggestJobs } from "../../lib/ui/jobs";
 import { Spinner } from "../components/Spinner";
 import { SortableRow, SortableTile } from "./SortableRow";
-import { setMissionHidden } from "./HiddenMissions";
 
 
 const IMPORT_NOTICE_MS = 5000;
@@ -414,19 +413,18 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed, reader,
   const cellAttrs = (e: EEntry) => ({ "data-deleted": e.deleted ? "1" : undefined, "data-open": open === e.id ? "1" : undefined, "data-eid": e.id });
 
   // A row: live cells are draggable; deleted ones and the + cell stay at the end.
-  const hiddenOf = (o: EOwner): EEntry[] => reg.hidden.filter((h) => String(h.character_id) === o.id).map((h) => ({ id: h.root_id, ownerId: o.id, isNew: false, deleted: false, edited: false, fields: entryFields({ ...h, version_id: h.id }) }));
 
   function row(o: EOwner, list: EEntry[], kind: "boss" | "mission", add: ReactNode) {
-    const live = list.filter((e) => !e.deleted);
+    const live = list.filter((e) => !e.deleted && !e.hidden);
     const onMove = (active: string, over: string) => setDraft((d) => {
-      const group = entriesOf(reg, d, o.id).filter((e) => e.fields.kind === kind && !e.deleted).map((e) => e.id);
+      const group = entriesOf(reg, d, o.id).filter((e) => e.fields.kind === kind && !e.deleted && !e.hidden).map((e) => e.id);
       const all = entryOrder(reg, d, o.id);
       const next = moveWithinGroup(all, group, active, over);
       return next === all ? d : { ...d, entries: { ...d.entries, order: { ...d.entries.order, [o.id]: next } } };
     });
     // Hidden missions stay in place, dimmed; the eye button restores them (ADR 0019).
-    const hiddenEntries: EEntry[] = kind === "mission" ? hiddenOf(o) : [];
-    const hiddenTiles = hiddenEntries.map((e) => <div className="pd-wtile" key={e.id} data-hid="1" {...cellAttrs(e)}>{cellBody(e, o.name)}</div>);
+    // Hidden missions stay in place, dimmed; hiding is a draft change like any other edit.
+    const hiddenTiles = list.filter((e) => e.hidden && !e.deleted).map((e) => <div className="pd-wtile" key={e.id} data-hid="1" {...cellAttrs(e)}>{cellBody(e, o.name)}</div>);
     const tail = <>{list.filter((e) => e.deleted).map((e) => <div className="pd-wtile" key={e.id} {...cellAttrs(e)}>{cellBody(e, o.name)}</div>)}{hiddenTiles}{add}</>;
     return (
       <div className="pd-wrowbox">
@@ -452,9 +450,8 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed, reader,
       };
     };
     const problem = ownerProblem(entries, catalog);
-    const hidList = hiddenOf(o);
-    const openEntry = entries.find((e) => e.id === open) ?? hidList.find((e) => e.id === open);
-    const openHid = !!openEntry && hidList.some((e) => e.id === openEntry.id);
+    const openEntry = entries.find((e) => e.id === open);
+    const openHid = !!openEntry?.hidden;
     const openRow = openEntry && bossOf(openEntry);
     return (
       <article className="pd-char pd-charcard" data-hidden={o.hidden ? "1" : undefined} data-new={o.isNew ? "1" : undefined} data-failed={failed[o.id] ? "1" : undefined} data-over={dragOver === o.id ? "1" : undefined} aria-busy={busyOwner === o.id || undefined}
@@ -496,7 +493,7 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed, reader,
                   onToggleDelete={() => { setDraft((d) => deleteEntry(d, openEntry.id, !openEntry.deleted)); if (openEntry.isNew) setOpen(null); }}
                   levels={openRow ? sameBossRows(catalog, openRow, pickCtx(entries, openEntry.id)) : []}
                   onLevel={(r) => setDraft((d) => editEntry(d, openEntry.id, swapFields(openEntry.fields, r)))}
-                  onHide={() => { const id = openEntry.id; void setMissionHidden(id, !openHid).then((m) => { if (m) setImpNote({ owner: o.id, text: m }); onChanged(); }); }}
+                  onHide={() => setDraft((d) => hideEntry(d, openEntry.id, !openHid))}
                   onSwap={() => setPicker({ owner: o.id, swap: openEntry.id })} onClose={() => setOpen(null)}
                 />
               )}
