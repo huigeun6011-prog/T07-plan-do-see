@@ -95,7 +95,10 @@ function Editor({ e, hid, max, price, imageUrl, move, onChange, onToggleDelete, 
   const letter = cellLetters(f.title);
   // A hidden mission's editor is inert except the eye (restore); closing by scrim or Esc still works.
   useLayoutEffect(() => {
-    panelRef.current?.querySelectorAll<HTMLInputElement | HTMLButtonElement>("input, button").forEach((c) => { if (hid) c.disabled = !c.closest("[data-keep]"); });
+    panelRef.current?.querySelectorAll<HTMLInputElement | HTMLButtonElement>("input, button").forEach((c) => {
+      if (hid && !c.closest("[data-keep]") && !c.disabled) { c.disabled = true; c.dataset.inert = "1"; }
+      else if (!hid && c.dataset.inert) { c.disabled = false; delete c.dataset.inert; } // only what this effect disabled
+    });
   });
   const style = place ? ({ width: place.width, left: place.left, top: place.top, bottom: place.bottom, "--tail": `${place.tailX}px` } as CSSProperties) : ({ width: EDITOR_WIDTH, visibility: "hidden" } as CSSProperties);
   return (
@@ -147,7 +150,7 @@ function Editor({ e, hid, max, price, imageUrl, move, onChange, onToggleDelete, 
         <Ib icon="right" label="오른쪽으로" onClick={move[1]} disabled={move[3]} />
         <Ib icon={e.deleted ? "undo" : "trash"} label={e.deleted ? "삭제 취소" : "삭제"} danger={!e.deleted} onClick={onToggleDelete} />
         {!isBoss && !e.isNew && !e.deleted && <span data-keep="1" className="pd-keep"><Ib icon={hid ? "eyeslash" : "eyeopen"} label={hid ? "숨김 해제" : "숨기기"} onClick={onHide} /></span>}
-        <button type="button" className="pd-okbtn" onClick={onClose}>확인</button>
+        <span data-keep="1" className="pd-keep"><button type="button" className="pd-okbtn" onClick={onClose}>확인</button></span>
       </span>
     </div>
   );
@@ -493,7 +496,7 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed, reader,
                   onToggleDelete={() => { setDraft((d) => deleteEntry(d, openEntry.id, !openEntry.deleted)); if (openEntry.isNew) setOpen(null); }}
                   levels={openRow ? sameBossRows(catalog, openRow, pickCtx(entries, openEntry.id)) : []}
                   onLevel={(r) => setDraft((d) => editEntry(d, openEntry.id, swapFields(openEntry.fields, r)))}
-                  onHide={() => { const id = openEntry.id; setOpen(null); void setMissionHidden(id, !openHid).then((m) => { if (m) setImpNote({ owner: o.id, text: m }); onChanged(); }); }}
+                  onHide={() => { const id = openEntry.id; void setMissionHidden(id, !openHid).then((m) => { if (m) setImpNote({ owner: o.id, text: m }); onChanged(); }); }}
                   onSwap={() => setPicker({ owner: o.id, swap: openEntry.id })} onClose={() => setOpen(null)}
                 />
               )}
