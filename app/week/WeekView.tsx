@@ -9,6 +9,7 @@ import { formatBossDuration } from "../../lib/ui/auto-boss-measurement";
 import { setTodoProgress, type Baseline, type Draft, type TodoDraft } from "../../lib/ui/draft";
 import { formatMinutes, hasAnyTodos, orderBySaved } from "../../lib/ui/week-ui";
 import { isLockedDone, todoClickProgress } from "../../lib/ui/week-draft";
+import { characterTime, type CharacterTime } from "../../lib/ui/summary-chart";
 import { BossCell } from "../components/BossCell";
 import { CharacterFace } from "../components/CharacterFace";
 import { Section } from "../components/Shell";
@@ -35,9 +36,8 @@ type Item = { t: WeekTodo; monthly: boolean };
 export type WeekTileContext = Edits & { cut: ReadonlySet<string>; pick?: PickMode };
 type Ctx = WeekTileContext & { rank: ReadonlyMap<string, number> };
 
-export function WeekTile({ todo, monthly, owner, ctx, showPlannedUnits, inPlan }: {
-  todo: WeekTodo; monthly: boolean; owner: string; ctx: WeekTileContext; showPlannedUnits?: boolean; inPlan?: boolean;
-}) {
+// What a tile and a mission bar share: counts, lock, label and the tap action.
+function tileModel(todo: WeekTodo, owner: string, ctx: WeekTileContext, showPlannedUnits?: boolean, inPlan?: boolean) {
   const target = todo.target_count;
   const counter = target >= 2;
   const floor = todo.other_days_units;
@@ -49,9 +49,6 @@ export function WeekTile({ todo, monthly, owner, ctx, showPlannedUnits, inPlan }
   const locked = picking ? !pk!.pickable.has(todo.id) : !counter && isLockedDone(todo);
   const state = counter ? `${count}/${target}` : done ? "완료" : "";
   const unit = counter && todo.expected_minutes ? Math.round(todo.expected_minutes / target) : todo.expected_minutes; // the cell shows the time of ONE unit
-  const clear = !inPlan && todo.kind === "boss" && done && ctx.base.todos[todo.id]?.is_done ? todo.last_clear : null;
-  const clearTime = clear?.seconds != null ? formatBossDuration(clear.seconds).padStart(5, "0")
-    : clear?.minutes != null ? `${clear.minutes}분` : undefined;
   const party = todo.party_size && todo.party_size > 1 ? todo.party_size : 0;
   const planDone = pk?.completed?.has(todo.id);
   const times = showPlannedUnits && !picking && counter ? planned : undefined;
@@ -64,7 +61,16 @@ export function WeekTile({ todo, monthly, owner, ctx, showPlannedUnits, inPlan }
     if (!added) ctx.undoTiming?.(todo.id);
     ctx.setDraft((d) => setTodoProgress(d, ctx.base, todo.id, progress, timing));
   };
-  const err = ctx.failed[todo.id];
+  return { target, counter, floor, count, done, pk, picking, planned, locked, unit, party, planDone, times, label, click, err: ctx.failed[todo.id] };
+}
+
+export function WeekTile({ todo, monthly, owner, ctx, showPlannedUnits, inPlan }: {
+  todo: WeekTodo; monthly: boolean; owner: string; ctx: WeekTileContext; showPlannedUnits?: boolean; inPlan?: boolean;
+}) {
+  const { target, counter, floor, count, done, pk, picking, planned, locked, unit, party, planDone, times, label, click, err } = tileModel(todo, owner, ctx, showPlannedUnits, inPlan);
+  const clear = !inPlan && todo.kind === "boss" && done && ctx.base.todos[todo.id]?.is_done ? todo.last_clear : null;
+  const clearTime = clear?.seconds != null ? formatBossDuration(clear.seconds).padStart(5, "0")
+    : clear?.minutes != null ? `${clear.minutes}분` : undefined;
 
   return (
     <div className="pd-wtile">
@@ -138,6 +144,50 @@ function TileRow({ items: all, owner, ctx }: { items: Item[]; owner: string; ctx
   );
 }
 
+// A mission as a slim fixed-width bar at the card foot: the background is the progress gauge (dark = earlier days, light = today).
+function MissionBar({ todo, monthly, owner, ctx }: { todo: WeekTodo; monthly: boolean; owner: string; ctx: Ctx }) {
+  const { target, counter, floor, count, done, pk, picking, planned, locked, unit, planDone, label, click, err } = tileModel(todo, owner, ctx);
+  const pickNo = pk ? badgeFor(todo.id, pk) : undefined;
+  const memo = todo.memo?.trim();
+  const state = counter ? `${count}/${target}` : done ? "✓" : "";
+  return (
+    <button type="button" className="pd-mbar" data-m={monthly ? "m" : "w"} data-done={done ? "1" : undefined} data-picked={picking && planned > 0 ? "1" : undefined}
+      data-failed={err ? "1" : undefined} aria-label={err ? `${label}. ${err}` : label} title={memo ? `${label}
+${memo}` : label} aria-disabled={locked || undefined}
+      aria-pressed={picking ? planned > 0 : counter ? undefined : done} onClick={locked ? undefined : click}>
+      <span className="pd-mfill pd-mfill-today" style={{ width: `${(count / target) * 100}%` }} />
+      <span className="pd-mfill pd-mfill-locked" style={{ width: `${(Math.min(floor, target) / target) * 100}%` }} />
+      {counter && <span className="pd-mticks" aria-hidden="true">{Array.from({ length: target }, (_, i) => <i key={i} />)}</span>}
+      <span className="pd-mleft">
+        {pickNo !== undefined ? <span className="pd-pickno pd-mno" data-done={planDone || undefined} aria-hidden="true">{pickNo}</span> : <i className="pd-mdot" />}
+        <span className="pd-mname">{todo.title}</span>
+        {memo && !done && <span className="pd-mmemo" aria-hidden="true">!</span>}
+      </span>
+      <span className="pd-mright" aria-hidden="true">
+        {state && <b>{state}</b>}{state && unit ? " · " : ""}{unit ? `${unit}분` : ""}
+      </span>
+    </button>
+  );
+}
+
+function CardTimeBadges({ t }: { t: CharacterTime }) {
+  const left = t.weekly + t.monthly;
+  if (left === 0) return <span className="pd-cdone">✓ 0분</span>;
+  return (
+    <span className="pd-cmeta">
+      <span className="pd-cpct">{t.percent}%</span>
+      <span className="pd-ctime" aria-label={`남은 ${formatMinutes(left)}, 주간 ${formatMinutes(t.weekly)}${t.hasMonthly ? `, 월간 ${formatMinutes(t.monthly)}` : ""}`}>
+        <svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="7" r="4" /><path d="M6 7V4.8M4.5 1.2h3" /></svg>
+        {formatMinutes(left)}
+        <span className="pd-csub" aria-hidden="true">
+          <em><i data-k="w" />주 {t.weekly > 0 ? formatMinutes(t.weekly) : "✓"}</em>
+          {t.hasMonthly && <em><i data-k="m" />월 {t.monthly > 0 ? formatMinutes(t.monthly) : "✓"}</em>}
+        </span>
+      </span>
+    </span>
+  );
+}
+
 // One card per character: its weekly and monthly groups together.
 type Card = { key: string; name: string; weekly?: WeekGroup; monthly?: WeekGroup };
 
@@ -160,22 +210,30 @@ const pair = (c: Card, pick: (g: WeekGroup) => WeekTodo[], rank: ReadonlyMap<str
   ...(c.monthly ? pick(c.monthly).map((t) => ({ t, monthly: true })) : []),
 ], (i) => i.t.entry_id, rank);
 
-function CharacterCardView({ card, color, ctx }: { card: Card; color?: string; ctx: Ctx }) {
+function CharacterCardView({ card, color, time, ctx }: { card: Card; color?: string; time: CharacterTime; ctx: Ctx }) {
   const groups = [card.weekly, card.monthly].filter((g): g is WeekGroup => !!g);
   const done = groups.reduce((n, g) => n + g.totals.done_todos, 0);
   const total = groups.reduce((n, g) => n + g.totals.total_todos, 0);
   const remaining = groups.reduce((n, g) => n + g.totals.remaining_minutes, 0);
-  const rows = [pair(card, (g) => g.bosses, ctx.rank), pair(card, (g) => g.missions, ctx.rank), pair(card, (g) => g.others, ctx.rank)];
+  const rows = [pair(card, (g) => g.bosses, ctx.rank), pair(card, (g) => g.others, ctx.rank)];
+  const all = pair(card, (g) => g.missions, ctx.rank);
+  const missions = ctx.pick?.active && ctx.pick.only ? all.filter(({ t }) => ctx.pick!.pickable.has(t.id)) : all;
   return (
     <article className="pd-char pd-charcard" aria-label={card.name} style={color ? ({ "--cc": color } as CSSProperties) : undefined}>
-      <header className="pd-charband">
+      <header className="pd-charband" data-zero={time.weekly + time.monthly === 0 ? "1" : undefined}>
         <CharacterFace name={card.name} />
         <b title={card.name}>{card.name}</b>
+        <CardTimeBadges t={time} />
+        <div className="pd-rail" aria-hidden="true"><div className="pd-rail-fill" style={{ width: `${time.percent}%` }} /></div>
       </header>
-      <div className="pd-right">
-        <p className="pd-sr">{`완료 ${done}/${total}, 남은 ${formatMinutes(remaining)}`}</p>
-        {rows.map((items, i) => <TileRow key={i} items={items} owner={card.name} ctx={ctx} />)}
-      </div>
+      <p className="pd-sr">{`완료 ${done}/${total}, 남은 ${formatMinutes(remaining)}`}</p>
+      {rows.some((r) => r.length) && <div className="pd-right">{rows.map((items, i) => <TileRow key={i} items={items} owner={card.name} ctx={ctx} />)}</div>}
+      {missions.length > 0 && (
+        <footer className="pd-dock">
+          <span className="pd-dock-lbl">미션</span>
+          {missions.map(({ t, monthly }) => <MissionBar key={t.id} todo={t} monthly={monthly} owner={card.name} ctx={ctx} />)}
+        </footer>
+      )}
     </article>
   );
 }
@@ -200,7 +258,7 @@ export function WeekView({ data, edits, colors, rank, onEdit, pick, panel }: { d
     <>
       <SummaryPanel summary={data.summary} colors={colors} />
       {panel?.(ctx)}
-      {mergeCards(data).filter((c) => !(pick?.active && pick.only) || c.key === pick.only).map((c) => <CharacterCardView key={c.key} card={c} color={colors.get(c.key)} ctx={ctx} />)}
+      {mergeCards(data).filter((c) => !(pick?.active && pick.only) || c.key === pick.only).map((c) => <CharacterCardView key={c.key} card={c} color={colors.get(c.key)} time={characterTime(data.summary, c.key)} ctx={ctx} />)}
     </>
   );
 }

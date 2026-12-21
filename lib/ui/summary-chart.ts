@@ -1,4 +1,4 @@
-import type { Cubes, PeriodSummary } from "../week-summary";
+import type { Cubes, PeriodSummary, WeekSummary } from "../week-summary";
 import { defaultCharacterColor } from "./boss-cell";
 
 export const RING_R = 82;
@@ -44,3 +44,13 @@ export function colorsByPosition(list: { id: string; color: string | null }[]): 
 export const allCharacterColors = (chars: readonly { id: string; color: string | null }[]): Map<string, string> => colorsByPosition([...chars]);
 
 export const rowColor = (colors: Map<string, string>, c: PeriodSummary["characters"][number]): string | undefined => colors.get(c.characterId);
+
+// Card header gauge: what is left of each period for one character and the share of the minutes already done.
+export type CharacterTime = { weekly: number; monthly: number; hasMonthly: boolean; percent: number };
+export function characterTime(summary: WeekSummary, characterId: string): CharacterTime {
+  const w = summary.weekly.characters.find((c) => c.characterId === characterId);
+  const m = summary.monthly.characters.find((c) => c.characterId === characterId);
+  const total = (w?.totalMinutes ?? 0) + (m?.totalMinutes ?? 0);
+  const weekly = w ? remainingMinutes(w) : 0, monthly = m ? remainingMinutes(m) : 0;
+  return { weekly, monthly, hasMonthly: (m?.totalMinutes ?? 0) > 0, percent: total > 0 ? Math.round(((total - weekly - monthly) / total) * 100) : 100 };
+}
