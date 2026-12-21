@@ -34,7 +34,8 @@ const PATHS = {
   up: "M5 12l5-5 5 5", down: "M5 8l5 5 5-5", left: "M12 5l-5 5 5 5", right: "M8 5l5 5-5 5", plus: "M10 4v12M4 10h12",
   trash: "M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10", swap: "M4 7h11l-3-3M16 13H5l3 3", undo: "M7 5L4 8l3 3M4 8h8a4 4 0 010 8H9", close: "M5 5l10 10M15 5L5 15",
   image: "M3.5 4.5h13v11h-13zM3.5 13l4-4 3 3 2-2 4 4M13 7.2h.01",
-  eyeoff: "M2.5 10s3-5 7.5-5 7.5 5 7.5 5-3 5-7.5 5-7.5-5-7.5-5zM4 4l12 12",
+  eyeopen: "M2.5 10s3-5 7.5-5 7.5 5 7.5 5-3 5-7.5 5-7.5-5-7.5-5zM7.7 10a2.3 2.3 0 1 0 4.6 0 2.3 2.3 0 1 0-4.6 0",
+  eyeslash: "M2.5 10s3-5 7.5-5 7.5 5 7.5 5-3 5-7.5 5-7.5-5-7.5-5zM4 4l12 12M7.7 10a2.3 2.3 0 1 0 4.6 0 2.3 2.3 0 1 0-4.6 0",
 } as const;
 function Ib({ icon, label, onClick, disabled, danger }: { icon: keyof typeof PATHS; label: string; onClick: () => void; disabled?: boolean; danger?: boolean }) {
   return (
@@ -80,8 +81,8 @@ function FloatingEditor(p: EditorProps) {
   return <Editor {...p} place={place} panelRef={panelRef} />;
 }
 
-function Editor({ e, max, price, imageUrl, move, onChange, onToggleDelete, onHide, onSwap, onClose, place, panelRef, levels, onLevel }: {
-  e: EEntry; max: number | null; price: number | null; imageUrl: string | null; move: [() => void, () => void, boolean, boolean];
+function Editor({ e, hid, max, price, imageUrl, move, onChange, onToggleDelete, onHide, onSwap, onClose, place, panelRef, levels, onLevel }: {
+  e: EEntry; hid: boolean; max: number | null; price: number | null; imageUrl: string | null; move: [() => void, () => void, boolean, boolean];
   onChange: (p: Partial<EntryFields>) => void; onToggleDelete: () => void; onHide: () => void; onSwap: () => void; onClose: () => void;
   levels: CatalogRow[]; onLevel: (r: CatalogRow) => void; // other difficulties of the same boss (boss entries only)
   place: Placed | null; panelRef: React.RefObject<HTMLDivElement | null>;
@@ -92,9 +93,13 @@ function Editor({ e, max, price, imageUrl, move, onChange, onToggleDelete, onHid
   const lastMin = useRef(10); // restored when the clock is switched back on
   if (f.minutes !== null) lastMin.current = f.minutes;
   const letter = cellLetters(f.title);
+  // A hidden mission's editor is inert except the eye (restore); closing by scrim or Esc still works.
+  useLayoutEffect(() => {
+    panelRef.current?.querySelectorAll<HTMLInputElement | HTMLButtonElement>("input, button").forEach((c) => { if (hid) c.disabled = !c.closest("[data-keep]"); });
+  });
   const style = place ? ({ width: place.width, left: place.left, top: place.top, bottom: place.bottom, "--tail": `${place.tailX}px` } as CSSProperties) : ({ width: EDITOR_WIDTH, visibility: "hidden" } as CSSProperties);
   return (
-    <div className="pd-editor" ref={panelRef} role="group" aria-label={`${f.title} 수정`} data-flip={place?.flip ? "1" : undefined} style={style}>
+    <div className="pd-editor" data-hid={hid ? "1" : undefined} ref={panelRef} role="group" aria-label={`${f.title} 수정`} data-flip={place?.flip ? "1" : undefined} style={style}>
       <div className="pd-ehead">
         {isBoss ? (
           <button type="button" className="pd-swapimg" aria-label="다른 보스나 난이도로 바꾸기" title="다른 보스나 난이도로 바꾸기" onClick={onSwap}>
@@ -141,7 +146,7 @@ function Editor({ e, max, price, imageUrl, move, onChange, onToggleDelete, onHid
         <Ib icon="left" label="왼쪽으로" onClick={move[0]} disabled={move[2]} />
         <Ib icon="right" label="오른쪽으로" onClick={move[1]} disabled={move[3]} />
         <Ib icon={e.deleted ? "undo" : "trash"} label={e.deleted ? "삭제 취소" : "삭제"} danger={!e.deleted} onClick={onToggleDelete} />
-        {!isBoss && !e.isNew && !e.deleted && <Ib icon="eyeoff" label="숨기기" onClick={onHide} />}
+        {!isBoss && !e.isNew && !e.deleted && <span data-keep="1" className="pd-keep"><Ib icon={hid ? "eyeslash" : "eyeopen"} label={hid ? "숨김 해제" : "숨기기"} onClick={onHide} /></span>}
         <button type="button" className="pd-okbtn" onClick={onClose}>확인</button>
       </span>
     </div>
@@ -406,9 +411,7 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed, reader,
   const cellAttrs = (e: EEntry) => ({ "data-deleted": e.deleted ? "1" : undefined, "data-open": open === e.id ? "1" : undefined, "data-eid": e.id });
 
   // A row: live cells are draggable; deleted ones and the + cell stay at the end.
-  function restoreHidden(o: EOwner, rootId: string) {
-    void setMissionHidden(rootId, false).then((m) => { if (m) setImpNote({ owner: o.id, text: m }); onChanged(); });
-  }
+  const hiddenOf = (o: EOwner): EEntry[] => reg.hidden.filter((h) => String(h.character_id) === o.id).map((h) => ({ id: h.root_id, ownerId: o.id, isNew: false, deleted: false, edited: false, fields: entryFields({ ...h, version_id: h.id }) }));
 
   function row(o: EOwner, list: EEntry[], kind: "boss" | "mission", add: ReactNode) {
     const live = list.filter((e) => !e.deleted);
@@ -419,15 +422,8 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed, reader,
       return next === all ? d : { ...d, entries: { ...d.entries, order: { ...d.entries.order, [o.id]: next } } };
     });
     // Hidden missions stay in place, dimmed; the eye button restores them (ADR 0019).
-    const hiddenTiles = kind === "mission" ? reg.hidden.filter((h) => String(h.character_id) === o.id).map((h) => {
-      const e: EEntry = { id: h.root_id, ownerId: o.id, isNew: false, deleted: false, edited: false, fields: entryFields({ ...h, version_id: h.id }) };
-      return (
-        <div className="pd-wtile" key={h.root_id} data-hid="1">
-          {cellBody(e, o.name)}
-          <button type="button" className="pd-ib pd-unhide" aria-label="숨김 해제" title="숨김 해제" onClick={() => restoreHidden(o, h.root_id)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.eyeoff} /></svg></button>
-        </div>
-      );
-    }) : [];
+    const hiddenEntries: EEntry[] = kind === "mission" ? hiddenOf(o) : [];
+    const hiddenTiles = hiddenEntries.map((e) => <div className="pd-wtile" key={e.id} data-hid="1" {...cellAttrs(e)}>{cellBody(e, o.name)}</div>);
     const tail = <>{list.filter((e) => e.deleted).map((e) => <div className="pd-wtile" key={e.id} {...cellAttrs(e)}>{cellBody(e, o.name)}</div>)}{hiddenTiles}{add}</>;
     return (
       <div className="pd-wrowbox">
@@ -453,7 +449,9 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed, reader,
       };
     };
     const problem = ownerProblem(entries, catalog);
-    const openEntry = entries.find((e) => e.id === open);
+    const hidList = hiddenOf(o);
+    const openEntry = entries.find((e) => e.id === open) ?? hidList.find((e) => e.id === open);
+    const openHid = !!openEntry && hidList.some((e) => e.id === openEntry.id);
     const openRow = openEntry && bossOf(openEntry);
     return (
       <article className="pd-char pd-charcard" data-hidden={o.hidden ? "1" : undefined} data-new={o.isNew ? "1" : undefined} data-failed={failed[o.id] ? "1" : undefined} data-over={dragOver === o.id ? "1" : undefined} aria-busy={busyOwner === o.id || undefined}
@@ -488,14 +486,14 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed, reader,
               {row(o, missions, "mission", <button type="button" className="pd-addcell" aria-label="미션 추가" title="미션 추가" onClick={() => addEntry(o.id, missionFields(missions.length + 1))}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>)}
               {openEntry && !picker && (
                 <FloatingEditor
-                  e={openEntry} imageUrl={openEntry.fields.kind === "boss" ? bossImageUrl(iconMap, openEntry.fields.title) : null} max={openEntry.fields.kind === "boss" ? findCatalogRow(catalog, openEntry.fields.title)?.maxParty ?? null : null}
+                  e={openEntry} hid={openHid} imageUrl={openEntry.fields.kind === "boss" ? bossImageUrl(iconMap, openEntry.fields.title) : null} max={openEntry.fields.kind === "boss" ? findCatalogRow(catalog, openEntry.fields.title)?.maxParty ?? null : null}
                   price={openEntry.fields.kind === "boss" ? findCatalogRow(catalog, openEntry.fields.title)?.price ?? null : null}
                   move={[() => moveEntry(o.id, openEntry.id, -1), () => moveEntry(o.id, openEntry.id, 1), entries[0]?.id === openEntry.id, entries.at(-1)?.id === openEntry.id]}
                   onChange={(p) => setDraft((d) => editEntry(d, openEntry.id, p))}
                   onToggleDelete={() => { setDraft((d) => deleteEntry(d, openEntry.id, !openEntry.deleted)); if (openEntry.isNew) setOpen(null); }}
                   levels={openRow ? sameBossRows(catalog, openRow, pickCtx(entries, openEntry.id)) : []}
                   onLevel={(r) => setDraft((d) => editEntry(d, openEntry.id, swapFields(openEntry.fields, r)))}
-                  onHide={() => { const id = openEntry.id; setOpen(null); void setMissionHidden(id, true).then((m) => { if (m) setImpNote({ owner: o.id, text: m }); onChanged(); }); }}
+                  onHide={() => { const id = openEntry.id; setOpen(null); void setMissionHidden(id, !openHid).then((m) => { if (m) setImpNote({ owner: o.id, text: m }); onChanged(); }); }}
                   onSwap={() => setPicker({ owner: o.id, swap: openEntry.id })} onClose={() => setOpen(null)}
                 />
               )}

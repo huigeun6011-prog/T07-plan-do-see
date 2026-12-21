@@ -56,7 +56,7 @@
 /* Character bands on the real Home and Edit cards. */
 .pd-char.pd-charcard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; }
 .pd-charcard > .pd-right:not(:empty) { margin: 16px; }
-.pd-charband { --pd-icon: 28px; position: relative; display: flex; align-items: center; gap: 8px; padding: 5px 10px; background: color-mix(in srgb, var(--cc, var(--line)) 16%, var(--card)); border-radius: calc(var(--r-card) - 2px) calc(var(--r-card) - 2px) 0 0; font-size: .9rem; }
+.pd-charband { --pd-icon: 28px; position: relative; display: flex; align-items: center; gap: 8px; padding: 5px 16px 5px 10px; background: color-mix(in srgb, var(--cc, var(--line)) 16%, var(--card)); border-radius: calc(var(--r-card) - 2px) calc(var(--r-card) - 2px) 0 0; font-size: .9rem; }
 .pd-charband > .pd-icon, .pd-hsegpin > .pd-icon { outline: 2px solid var(--cc, var(--line)); outline-offset: 1px; margin: 2px; }
 .pd-charband > b, .pd-hsegpin > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pd-charband > .pd-del { flex: none; white-space: nowrap; }
@@ -72,7 +72,7 @@
 .pd-cval .pd-inc-all { font-size: clamp(.66rem, 2.9vw, .75rem); }
 .pd-charband[data-zero="1"] { background: color-mix(in srgb, var(--done) 8%, var(--card)); }
 /* Mission dock: slim bar at the card foot, every mission the same fixed width; the background is the progress gauge. */
-.pd-dock { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; }
+.pd-dock { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px 12px; background: none; border-top: 1px solid var(--line); }
 .pd .pd-mbar { position: relative; isolation: isolate; overflow: hidden; width: 168px; flex: none; height: 32px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); font-size: .8rem; white-space: nowrap; transition: transform .1s, border-color .15s; }
 .pd .pd-mbar:hover { border-color: var(--dim); }
 .pd .pd-mbar:active { transform: scale(.98); }
@@ -366,6 +366,11 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 /* doping level icons live in the time line: the flask and star are filled shapes in the time text color; the star is drawn 16px by a transform so the 12px box and the text never move */
 .pd-tm svg[data-dp] .pd-fill { fill: currentColor; stroke: none; }
 .pd-tm svg[data-dp="f"] { transform: scale(1.34); }
+/* only the icon is colored (collector teal, full-doping orange); the time text and the base clock stay neutral */
+.pd { --dp-c: #0d8a82; --dp-f: #d96318; }
+.pd[data-theme="dark"] { --dp-c: #56d4c8; --dp-f: #ff9d4d; }
+.pd-tm svg[data-dp="c"] { color: var(--dp-c); }
+.pd-tm svg[data-dp="f"] { color: var(--dp-f); }
 .pd-cell[data-kind="boss"] .pd-info { margin-top: 0; }
 /* neutral selected chip (the period colors belong to the cycle chips) */
 .pd .pd-seg3.pd-neutral button[aria-pressed="true"] { background: var(--line); border-color: var(--dim); color: var(--fg); }
@@ -513,7 +518,8 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 
 .pd-credit { margin: 16px 0 0; color: var(--dim); font-size: .75rem; line-height: 1.5; text-align: center; word-break: keep-all; overflow-wrap: break-word; }
 
-/* Hidden mission: stays in its place on the card, dimmed; the eye restores it. */
-.pd-wtile[data-hid="1"] { position: relative; }
-.pd-wtile[data-hid="1"] > :not(.pd-unhide) { opacity: .4; pointer-events: none; }
-.pd-wtile[data-hid="1"] .pd-unhide { position: absolute; top: 0; right: 0; }
+/* Hidden mission: stays in place, dimmed, and opens the editor like any tile; its editor is inert except the eye (restore). */
+.pd-wtile[data-hid="1"] > * { opacity: .4; cursor: pointer; }
+.pd-wtile[data-hid="1"] > *:hover { opacity: .62; }
+.pd-editor[data-hid="1"] > :not(.pd-editacts), .pd-editor[data-hid="1"] .pd-editacts > :not(.pd-keep) { opacity: .45; }
+.pd-editor[data-hid="1"] .pd-keep { display: contents; }
