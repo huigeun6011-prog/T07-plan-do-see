@@ -11,7 +11,6 @@ export const DAY_PLAN = {
   TRANSITION_MINUTES: 1,
   MAX_RECOMMEND_RUNS: 13,
   MAX_BUDGET_MINUTES: 1440,
-  MAX_BLOCK_PERMUTATION_RUNS: 7,
 };
 
 export function entryKind(tags: string[]): "boss" | "mission" {

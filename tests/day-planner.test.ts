@@ -354,7 +354,7 @@ it("leaves a leveled mission free without a matching block and rejects mission p
   const buffs = [item("Full", "풀도핑", 30)];
   for (const plan of [recommend(runs, buffs, 28), arrange(runs, buffs)]) {
     expect(plan.segments[0].blocks).toEqual([]);
-    expect(picked(plan)).toEqual(["boss", "mission"]);
+    expect(picked(plan)).toEqual(["mission", "boss"]);
     expect(simulate(plan.segments[0], buffs)).toEqual([]);
   }
   expect(mustDoCandidates(runs, "a")).toEqual([boss]);
@@ -376,7 +376,7 @@ it("keeps own picks in first-fit blocks and warns when a block is underfilled", 
     run("high", "a", 3, 12, 5), run("low", "a", 1, 4, 0), run("mid", "a", 2, 4, 10),
     run("hunt", "a", 1, 3, 0, { kind: "mission", units: 2 }),
   ], []);
-  expect(picked(plan)).toEqual(["high", "low", "mid", "hunt", "hunt"]);
+  expect(picked(plan)).toEqual(["high", "mid", "low", "hunt", "hunt"]);
   expect(plan.segments[0].blocks[0]).toMatchObject({ minutes: 20, capacityMinutes: 29, underfilled: true });
   expect(plan.warnings).toEqual([{ kind: "underfilled-block", characterId: "a", fill: 20 / 29 }]);
 });
@@ -389,7 +389,7 @@ it("uses blank duration as 30 minutes, skips unusable rows and resets buffs at a
   expect(timeline(plan.segments[1], items)).toEqual({ [60 + DAY_PLAN.SWITCH_MINUTES]: ["unknown"] });
 });
 
-it("keeps active items between blocks of the same character and orders the short buff around the gap", () => {
+it("starts a new potion in every block and orders each block by level, then minutes", () => {
   const items = [item("short", "콜렉터", 8), item("long", "쌀먹", 1440), item("full", "풀도핑", 30)];
   const plan = arrange([
     run("first", "a", 3, 10, 10), run("second", "a", 3, 12, 10), run("low", "a", 1, 8, 0),
@@ -397,8 +397,17 @@ it("keeps active items between blocks of the same character and orders the short
   ], items);
   expect(picked(plan)).toEqual(["second", "first", "low", "collector"]);
   expect(timeline(plan.segments[0], items)).toEqual({
-    0: ["short", "long", "full"], 8: ["short"], 16: ["short"], 30: ["short"], 38: ["short"], 46: ["short"], 54: ["short"],
+    0: ["short", "long", "full"], 8: ["short"], 16: ["short"], 30: ["short", "long"], 38: ["short"], 46: ["short"], 54: ["short"],
   });
+});
+
+it("orders a block by level, then minutes, and free runs by minutes, then numeric todo id", () => {
+  const plan = arrange([
+    run("1", "a", 2, 8, 1), run("2", "a", 1, 4, 1), run("3", "a", 1, 2, 1), run("4", "a", 3, 15, 1),
+    run("2619", "a", 1, 12, 1), run("278", "a", 1, 12, 1),
+  ], []);
+  expect(plan.segments[0].blocks[0].runs.map((entry) => entry.todoId)).toEqual(["4", "1", "2", "3"]);
+  expect(plan.segments[0].freeRuns.map((entry) => entry.todoId)).toEqual(["278", "2619"]);
 });
 
 it("opens a qualifying block by level, then longest opener, then character order and todo id", () => {
@@ -638,14 +647,6 @@ it("keeps level, opener length and same-level fill ahead of meso in the greedy f
   expect(picked(recommend(runs, [], 30))).toEqual(["full-18", "full-12"]);
 });
 
-it("orders blocks above the permutation cap by descending level", () => {
-  const runs = Array.from({ length: DAY_PLAN.MAX_BLOCK_PERMUTATION_RUNS + 1 }, (_, index) =>
-    run(String(index), "a", index < 3 ? 1 : index < 6 ? 2 : 3, 3, 1),
-  );
-  const plan = recommend(runs, realItems, 25);
-  expect(plan.segments[0].blocks[0].runs.map((entry) => entry.level)).toEqual([3, 3, 2, 2, 2, 1, 1, 1]);
-});
-
 it.each([[29, 28], [30, 29], [54, 52], [60, 58], [90, 87]])(
   "recommends %i minutes with a reserve in every three-or-more-boss free group, leaving %i minutes of runs",
   (budget, expected) => {
@@ -790,7 +791,7 @@ it("does not count missions or pins of another character toward the boss total",
   ];
   const result = recommendWithMustDos(runs, realItems, 30 + DAY_PLAN.SWITCH_MINUTES, { "pin-a": "first", "pin-b": "any" });
   if (!result.ok) throw new Error("Expected a recommendation");
-  expect(picked(result.plan)).toEqual(["pin-a", "pin-b", "mission", "optional"]);
+  expect(picked(result.plan)).toEqual(["pin-a", "pin-b", "optional", "mission"]);
   expect(recommendationBudgetUsed(result.plan)).toBe(30 + DAY_PLAN.SWITCH_MINUTES);
 });
 

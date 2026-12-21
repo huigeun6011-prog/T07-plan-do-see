@@ -4,7 +4,7 @@ import { blockFillMetrics, isOpener, segmentTransitionMinutes, sumMeso, sumMinut
 import { fillFreeChunks, joinPinnedFreeParts, orderedFreeGroups, packingParts, packOwn } from "./packing";
 import { comparePinRanges, mustDoRank, type PinRange } from "./pin-ranges";
 import { batchBoss, groupRuns } from "./runs";
-import { activeItems, orderBlock, walkRuns } from "./simulate";
+import { orderBlock } from "./simulate";
 import type { Block, BlockLevel, CharacterRuns, MustDos, Packing, Plan, Run, Segment, SegmentPart, UnitRun } from "./types";
 
 const { SWITCH_MINUTES } = DAY_PLAN;
@@ -13,7 +13,6 @@ export function finish(
   characters: CharacterRuns[], packings: Packing[][], items: readonly DopingItem[],
   ranges?: ReadonlyMap<string, PinRange>, mustDos?: MustDos, packFreeRuns = false,
 ): Plan {
-  const required = activeItems(items);
   const ordered = characters.flatMap(({ characterId }, index) => {
     const packedParts = packings[index].flatMap(packingParts);
     const orderedFree = mustDos && packedParts.some((part) => part.some((run) => Object.hasOwn(mustDos, run.todoId)));
@@ -34,7 +33,6 @@ export function finish(
     const startMinute = minutes + transitionMinutes;
     minutes += runMinutes;
     let start = startMinute;
-    const expires = required.map(() => -Infinity);
     const orderedParts: SegmentPart[] = [];
     const blocks: Block[] = [];
     const freeRuns: UnitRun[] = [];
@@ -49,12 +47,11 @@ export function finish(
         start += sumMinutes(part);
         continue;
       }
-      const runs = orderBlock(part, required, expires, start);
+      const runs = orderBlock(part);
       if (mustDos) runs.sort((a, b) => mustDoRank(mustDos[a.todoId]) - mustDoRank(mustDos[b.todoId]));
       const duration = sumMinutes(runs);
       const metrics = blockFillMetrics(runs, duration);
       if (metrics.underfilled) warnings.push({ kind: "underfilled-block", characterId, fill: metrics.fill });
-      walkRuns(runs, required, expires, start);
       start += duration;
       const blockTransitions = transitionMinutesFor(runs);
       const block: Block = {

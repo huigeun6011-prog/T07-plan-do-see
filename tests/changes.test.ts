@@ -154,7 +154,8 @@ describe("edit mode changes", () => {
     ], now);
     expect(edited.results).toEqual([{ index: 0, ok: true }]);
     await expect(getActiveEntry(sql, OWNER_A, entry.root_id)).resolves.toMatchObject({ clear_minutes: minutes, target_count: 4 });
-    await expect(getTodo(sql, OWNER_A, todo.id)).resolves.toEqual(todo);
+    // Turning the time off clears only expected_minutes; everything else stays frozen.
+    await expect(getTodo(sql, OWNER_A, todo.id)).resolves.toEqual(minutes === null ? { ...todo, expected_minutes: null } : todo);
     await expect(listRuns(sql, OWNER_A, todo.id)).resolves.toEqual(runs);
   }, 30_000);
 
@@ -186,6 +187,35 @@ describe("edit mode changes", () => {
     expect(timed.results).toEqual([{ index: 0, ok: true }]);
     await expect(getActiveEntry(sql, OWNER_A, entry.root_id)).resolves.toMatchObject({ clear_minutes: 25 });
     await expect(getTodo(sql, OWNER_A, todo.id)).resolves.toEqual(todo);
+  }, 30_000);
+
+  it("turning a recorded boss's time off clears only its expected minutes and leaves other owners alone", async () => {
+    const [characterA, characterB] = await Promise.all([createCharacter(sql, OWNER_A, "A"), createCharacter(sql, OWNER_B, "B")]);
+    const fields = { ...mission, kind: "boss" as const, title: "Lotus", minutes: 15 };
+    const add = (tempId: string, characterId: string): Change[] => [
+      { op: "entry.add", tempId, characterId, fields },
+      { op: "todo.done", todoId: tempId, runDate: today, done: true },
+    ];
+    await applyChanges(sql, OWNER_A, [...add("a1", characterA.id), { op: "entry.add", tempId: "a2", characterId: characterA.id, fields: { ...fields, title: "Other" } }], now);
+    await applyChanges(sql, OWNER_B, add("b1", characterB.id), now);
+    const entriesA = await listEntries(sql, OWNER_A);
+    const todosA = await listTodos(sql, OWNER_A, {}, now);
+    const [todoB] = await listTodos(sql, OWNER_B, {}, now);
+    const withRecord = todosA.find(({ is_done }) => is_done)!;
+    const withoutRecord = todosA.find(({ is_done }) => !is_done)!;
+    const entryOf = (todo: { entry_id: string | null }) => entriesA.find(({ root_id }) => root_id === todo.entry_id)!;
+    for (const todo of [withRecord, withoutRecord]) {
+      const entry = entryOf(todo);
+      const edited = await applyChanges(sql, OWNER_A, [
+        { op: "entry.edit", rootId: entry.root_id, expectedVersion: entry.id, fields: { minutes: null, title: `Renamed ${todo.id}` } },
+      ], now);
+      expect(edited.results).toEqual([{ index: 0, ok: true }]);
+    }
+    await expect(getTodo(sql, OWNER_A, withRecord.id)).resolves.toEqual({ ...withRecord, expected_minutes: null });
+    await expect(getTodo(sql, OWNER_A, withoutRecord.id)).resolves.toMatchObject({
+      title: `Renamed ${withoutRecord.id}`, expected_minutes: null, entry_version_id: expect.not.stringMatching(withoutRecord.entry_version_id!),
+    });
+    await expect(getTodo(sql, OWNER_B, todoB.id)).resolves.toEqual(todoB);
   }, 30_000);
 
   it("locks all three todo operations at midnight and keeps the previous records unchanged", async () => {
