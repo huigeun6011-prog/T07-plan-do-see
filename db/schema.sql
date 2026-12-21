@@ -37,9 +37,12 @@ CREATE TABLE IF NOT EXISTS entry (
   target_count  int    NOT NULL DEFAULT 1 CHECK (target_count >= 1),
   tags          text[] NOT NULL DEFAULT '{}',
   sort_order    int    NOT NULL DEFAULT 0,
-  use_yn        char(1) NOT NULL DEFAULT 'Y' CHECK (use_yn IN ('Y','N')),
+  use_yn        char(1) NOT NULL DEFAULT 'Y' CHECK (use_yn IN ('Y','N','H')),
   created_at    timestamptz NOT NULL DEFAULT now()
 );
+-- 'H' = hidden mission (ADR 0019). Widen the check of databases created before it; the drop + add is a no-op in effect on reruns.
+ALTER TABLE entry DROP CONSTRAINT IF EXISTS entry_use_yn_check;
+ALTER TABLE entry ADD CONSTRAINT entry_use_yn_check CHECK (use_yn IN ('Y','N','H'));
 ALTER TABLE entry ALTER COLUMN clear_minutes DROP NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS entry_one_current  ON entry (root_id) WHERE use_yn = 'Y';
 ALTER TABLE entry ADD COLUMN IF NOT EXISTS owner_id text;

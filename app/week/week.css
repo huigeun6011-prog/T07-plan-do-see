@@ -521,3 +521,8 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-snaplabel { font-weight: 800; font-size: .8rem; }
 
 .pd-credit { margin: 16px 0 0; color: var(--dim); font-size: .75rem; line-height: 1.5; text-align: center; word-break: keep-all; overflow-wrap: break-word; }
+.pd-hidden { margin: 12px 0 0; padding: 8px 14px; border-radius: var(--r-sm); background: var(--tile); border: 1px dashed var(--line); font-size: .85rem; color: var(--dim); }
+.pd-hidden summary { cursor: pointer; }
+.pd-hidden ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.pd-hidden li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pd-hidden .pd-link2 { background: none; border: 0; padding: 0; cursor: pointer; }

@@ -89,7 +89,7 @@ describe("pds-schema-v2 contract", () => {
     expect(checkValues("entry_period_kind_check")).toEqual(contract.enums.period_kind.filter((kind) => kind === "weekly" || kind === "monthly"));
     expect(checkValues("plan_pick_source_check")).toEqual(contract.enums.pick_source);
     for (const name of ["game_character", "entry", "plan", "todo", "run_record"]) {
-      expect(checkValues(`${name}_use_yn_check`)).toEqual(contract.enums.use_yn);
+      expect(checkValues(`${name}_use_yn_check`)).toEqual(name === "entry" ? contract.enums.entry_use_yn : contract.enums.use_yn);
     }
     expect(rows.filter(({ name }) => name === "game_character_color_check")).toHaveLength(1);
     expect(checkValues("game_character_color_check")).toEqual(CHARACTER_COLORS);

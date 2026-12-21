@@ -63,7 +63,7 @@ describe("week data", () => {
     await expect(hideCharacter(sql, OWNER_A, character.id)).resolves.toBe(true);
     await expect(getCharacter(sql, OWNER_A, character.id)).resolves.toBeNull();
     await expect(listEntries(sql, OWNER_A)).resolves.toEqual([]);
-    await expect(loadRegistration(sql, OWNER_A)).resolves.toEqual({ characters: [] });
+    await expect(loadRegistration(sql, OWNER_A)).resolves.toEqual({ characters: [], hidden: [] });
     await expect(loadWeek(sql, OWNER_A, now)).resolves.toMatchObject({
       weekly: { groups: [] }, summary: { weekly: { characters: [], totals: { items: 0 } } },
     });

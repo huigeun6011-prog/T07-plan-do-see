@@ -121,6 +121,9 @@ describe("database owner access", () => {
       await expect(entries.editEntry(sql, owner, entry, other.entry.id, own.entry, now)).resolves.toEqual({ conflict: true });
       await expect(entries.deleteEntry(sql, owner, entry, now)).resolves.toBe(false);
       await expect(entries.setEntryOrder(sql, owner, entry, 12)).resolves.toBe(false);
+      await expect(entries.hideEntry(sql, owner, entry, now)).resolves.toBe(false);
+      await expect(entries.restoreEntry(sql, owner, entry, now)).resolves.toBe(false);
+      await expect(entries.listHiddenEntries(sql, owner)).resolves.toEqual([]);
       await expect(limits.checkBossSlots(sql, owner, [{ character_id: character, requested: 1 }]))
         .rejects.toMatchObject({ field: "character_id" });
 

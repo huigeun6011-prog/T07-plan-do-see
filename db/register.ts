@@ -2,7 +2,7 @@ import type { OwnerId } from "./owner";
 import { listCharacters, type Character } from "./characters";
 import { type SqlClient, violatesConstraint } from "./client";
 import { bossLimitError, bossSlotRequests, BOSS_OVERFLOW_SQL, lockBossCharacters } from "./entry-limits";
-import { listEntries, serializeEntry, type Entry, type EntryRow } from "./entries";
+import { listEntries, listHiddenEntries, serializeEntry, type Entry, type EntryRow } from "./entries";
 import { MAX_ENTRY_LINES, type EntryLine } from "../lib/entry-lines";
 import { MAX_WEEKLY_BOSSES_PER_CHARACTER } from "../lib/limits";
 import { validateDate, validateEntry, validateId, ValidationError } from "../lib/validate";
@@ -11,11 +11,12 @@ export type RegistrationEntry = Entry & { version_id: string };
 export type RegistrationCharacterGroup = { character: Character; entries: RegistrationEntry[] };
 export type RegistrationData = {
   characters: RegistrationCharacterGroup[];
+  hidden: Entry[]; // hidden missions, restorable from the edit tab
 };
 export type CommitEntryLinesResult = { entries: Entry[]; conflictingLines: number[] };
 
 export async function loadRegistration(sql: SqlClient, owner: OwnerId): Promise<RegistrationData> {
-  const [characters, entries] = await Promise.all([listCharacters(sql, owner), listEntries(sql, owner)]);
+  const [characters, entries, hidden] = await Promise.all([listCharacters(sql, owner), listEntries(sql, owner), listHiddenEntries(sql, owner)]);
   const grouped = new Map<string, RegistrationEntry[]>();
   for (const entry of entries) {
     if (entry.character_id === null) continue;
@@ -25,6 +26,7 @@ export async function loadRegistration(sql: SqlClient, owner: OwnerId): Promise<
   }
   return {
     characters: characters.map((character) => ({ character, entries: grouped.get(character.id) ?? [] })),
+    hidden,
   };
 }
 

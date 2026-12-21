@@ -22,6 +22,7 @@ import { CharacterFace, useJobs } from "../components/CharacterFace";
 import { jobInputValue, jobLabel, suggestJobs } from "../../lib/ui/jobs";
 import { Spinner } from "../components/Spinner";
 import { SortableRow, SortableTile } from "./SortableRow";
+import { HiddenMissions, setMissionHidden } from "./HiddenMissions";
 
 
 const IMPORT_NOTICE_MS = 5000;
@@ -33,6 +34,7 @@ const PATHS = {
   up: "M5 12l5-5 5 5", down: "M5 8l5 5 5-5", left: "M12 5l-5 5 5 5", right: "M8 5l5 5-5 5", plus: "M10 4v12M4 10h12",
   trash: "M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10", swap: "M4 7h11l-3-3M16 13H5l3 3", undo: "M7 5L4 8l3 3M4 8h8a4 4 0 010 8H9", close: "M5 5l10 10M15 5L5 15",
   image: "M3.5 4.5h13v11h-13zM3.5 13l4-4 3 3 2-2 4 4M13 7.2h.01",
+  eyeoff: "M2.5 10s3-5 7.5-5 7.5 5 7.5 5-3 5-7.5 5-7.5-5-7.5-5zM4 4l12 12",
 } as const;
 function Ib({ icon, label, onClick, disabled, danger }: { icon: keyof typeof PATHS; label: string; onClick: () => void; disabled?: boolean; danger?: boolean }) {
   return (
@@ -78,9 +80,9 @@ function FloatingEditor(p: EditorProps) {
   return <Editor {...p} place={place} panelRef={panelRef} />;
 }
 
-function Editor({ e, max, price, imageUrl, move, onChange, onToggleDelete, onSwap, onClose, place, panelRef, levels, onLevel }: {
+function Editor({ e, max, price, imageUrl, move, onChange, onToggleDelete, onHide, onSwap, onClose, place, panelRef, levels, onLevel }: {
   e: EEntry; max: number | null; price: number | null; imageUrl: string | null; move: [() => void, () => void, boolean, boolean];
-  onChange: (p: Partial<EntryFields>) => void; onToggleDelete: () => void; onSwap: () => void; onClose: () => void;
+  onChange: (p: Partial<EntryFields>) => void; onToggleDelete: () => void; onHide: () => void; onSwap: () => void; onClose: () => void;
   levels: CatalogRow[]; onLevel: (r: CatalogRow) => void; // other difficulties of the same boss (boss entries only)
   place: Placed | null; panelRef: React.RefObject<HTMLDivElement | null>;
 }) {
@@ -139,6 +141,7 @@ function Editor({ e, max, price, imageUrl, move, onChange, onToggleDelete, onSwa
         <Ib icon="left" label="왼쪽으로" onClick={move[0]} disabled={move[2]} />
         <Ib icon="right" label="오른쪽으로" onClick={move[1]} disabled={move[3]} />
         <Ib icon={e.deleted ? "undo" : "trash"} label={e.deleted ? "삭제 취소" : "삭제"} danger={!e.deleted} onClick={onToggleDelete} />
+        {!isBoss && !e.isNew && !e.deleted && <Ib icon="eyeoff" label="숨기기" onClick={onHide} />}
         <button type="button" className="pd-okbtn" onClick={onClose}>확인</button>
       </span>
     </div>
@@ -265,7 +268,7 @@ function removeChar(d: Draft, id: string): Draft {
   };
 }
 
-export function EditView({ reg, draft, setDraft, catalog, icons, failed, reader }: { reader: { begin: () => number; isCurrent: (t: number) => boolean; end: () => void }; reg: RegistrationData; base: Baseline; draft: Draft; setDraft: SetDraft; catalog: CatalogRow[]; icons: Record<string, string>; failed: Record<string, string> }) {
+export function EditView({ reg, draft, setDraft, catalog, icons, failed, reader, onChanged }: { onChanged: () => void; reader: { begin: () => number; isCurrent: (t: number) => boolean; end: () => void }; reg: RegistrationData; base: Baseline; draft: Draft; setDraft: SetDraft; catalog: CatalogRow[]; icons: Record<string, string>; failed: Record<string, string> }) {
   const iconMap = useMemo(() => new Map(Object.entries(icons)), [icons]);
   const owners = ownersOf(reg, draft);
   const draftRef = useRef(draft);
@@ -478,6 +481,7 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed, reader 
                   onToggleDelete={() => { setDraft((d) => deleteEntry(d, openEntry.id, !openEntry.deleted)); if (openEntry.isNew) setOpen(null); }}
                   levels={openRow ? sameBossRows(catalog, openRow, pickCtx(entries, openEntry.id)) : []}
                   onLevel={(r) => setDraft((d) => editEntry(d, openEntry.id, swapFields(openEntry.fields, r)))}
+                  onHide={() => { const id = openEntry.id; setOpen(null); void setMissionHidden(id, true).then((m) => { if (m) setImpNote({ owner: o.id, text: m }); onChanged(); }); }}
                   onSwap={() => setPicker({ owner: o.id, swap: openEntry.id })} onClose={() => setOpen(null)}
                 />
               )}
@@ -493,6 +497,7 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed, reader 
     <>
       {editing && <div className="pd-scrim" onClick={scrimClick} aria-hidden="true" />}
       {owners.map(card)}
+      <HiddenMissions reg={reg} onChanged={onChanged} />
       <form className="pd-newchar" onSubmit={(e) => { e.preventDefault(); addChar(); }}>
         <input aria-label="직업명" placeholder="직업명" maxLength={30} value={newName} aria-invalid={newErr ? true : undefined} onChange={(e) => { setNewName(e.target.value); setNewErr(null); }} />
         <button type="submit" className="pd-primary">캐릭터 추가</button>
