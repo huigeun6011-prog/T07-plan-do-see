@@ -403,7 +403,7 @@ describe("the day panel on the home", () => {
     expect(html).toContain('src="/boss.png"');
     expect(html).toContain("공략 메모");
     expect(html).toContain("3인");
-    expect(html).toContain("champion_blessing");
+    expect(html).toMatch(/<svg[^>]*data-dp="[cf]"/);
     expect(html).toContain("3/6");
     expect(html.match(/class="pd-timer"/g)).toHaveLength(2);
     expect(html).toContain("하드 스우 타이머 시작");
