@@ -63,10 +63,10 @@ describe("card header time", () => {
   });
   it("splits the remaining time by period and gives the done share", () => {
     const s = buildWeekSummary([item("w", 30, true), item("w", 30, false), item("m", 20, false)]);
-    expect(characterTime(s, "c1")).toEqual({ weekly: 30, monthly: 20, hasMonthly: true, percent: 38 });
+    expect(characterTime(s, "c1")).toEqual({ weekly: 30, monthly: 20, totalWeekly: 60, totalMonthly: 20, hasMonthly: true, percent: 38 });
   });
   it("0 minutes left reads as fully done; a character with no monthly item has no monthly badge", () => {
     const s = buildWeekSummary([item("w", 30, true)]);
-    expect(characterTime(s, "c1")).toEqual({ weekly: 0, monthly: 0, hasMonthly: false, percent: 100 });
+    expect(characterTime(s, "c1")).toEqual({ weekly: 0, monthly: 0, totalWeekly: 30, totalMonthly: 0, hasMonthly: false, percent: 100 });
   });
 });

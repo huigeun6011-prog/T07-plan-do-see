@@ -67,18 +67,11 @@
 .pd-rail { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: color-mix(in srgb, var(--gray) 65%, transparent); overflow: hidden; }
 .pd-rail-fill { height: 100%; background: var(--cc, var(--done)); transition: width .4s; }
 .pd-charband[data-zero="1"] .pd-rail-fill { opacity: .75; }
-.pd-cmeta { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
-.pd-cpct { font-size: .75rem; color: var(--dim); }
-.pd-ctime { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: .84rem; font-weight: 800; white-space: nowrap; }
-.pd-ctime svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
-.pd-csub { display: inline-flex; align-items: center; gap: 6px; padding-left: 7px; border-left: 1px solid var(--line); font-size: .74rem; font-weight: 400; color: var(--dim); }
-.pd-csub em { font-style: normal; display: inline-flex; align-items: center; gap: 3px; }
-.pd-csub i { width: 7px; height: 7px; border-radius: 50%; }
-.pd-csub i[data-k="w"] { background: var(--done); } .pd-csub i[data-k="m"] { background: var(--doneM); }
-.pd-cdone { margin-left: auto; flex: none; padding: 3px 11px; border-radius: 999px; font-size: .8rem; font-weight: 800; background: color-mix(in srgb, var(--done) 16%, var(--card)); border: 1px solid color-mix(in srgb, var(--done) 50%, var(--line)); }
+.pd-cmeta { margin-left: auto; flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pd-cval { font-weight: 800; font-size: clamp(.78rem, 3.4vw, .9rem); }
+.pd-cval .pd-inc-all { font-size: clamp(.66rem, 2.9vw, .75rem); }
 .pd-charband[data-zero="1"] { background: color-mix(in srgb, var(--done) 8%, var(--card)); }
-@media (max-width: 559px) { .pd-cpct { display: none; } .pd-ctime { padding: 3px 8px; gap: 4px; } .pd-csub { gap: 4px; padding-left: 5px; } }
-
+@media (max-width: 559px) { 
 /* Mission dock: slim bar at the card foot, every mission the same fixed width; the background is the progress gauge. */
 .pd-dock { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; }
 .pd .pd-mbar { position: relative; isolation: isolate; overflow: hidden; width: 168px; flex: none; height: 32px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); font-size: .8rem; white-space: nowrap; transition: transform .1s, border-color .15s; }

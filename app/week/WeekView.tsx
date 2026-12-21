@@ -9,7 +9,7 @@ import { formatBossDuration } from "../../lib/ui/auto-boss-measurement";
 import { setTodoProgress, type Baseline, type Draft, type TodoDraft } from "../../lib/ui/draft";
 import { formatMinutes, hasAnyTodos, orderBySaved } from "../../lib/ui/week-ui";
 import { isLockedDone, todoClickProgress } from "../../lib/ui/week-draft";
-import { characterTime, type CharacterTime } from "../../lib/ui/summary-chart";
+import { characterTime, minutes, type CharacterTime } from "../../lib/ui/summary-chart";
 import { BossCell } from "../components/BossCell";
 import { CharacterFace } from "../components/CharacterFace";
 import { Section } from "../components/Shell";
@@ -170,20 +170,13 @@ ${memo}` : label} aria-disabled={locked || undefined}
   );
 }
 
+// Same look as the summary bar value: bold "left" and dim " / total", times only; the monthly part is added with "+".
 function CardTimeBadges({ t }: { t: CharacterTime }) {
-  const left = t.weekly + t.monthly;
-  if (left === 0) return <span className="pd-cdone">✓ 0분</span>;
+  if (t.weekly + t.monthly === 0) return <span className="pd-cmeta"><b className="pd-cval">✓ 0분</b></span>;
+  const pair = (w: number, m: number) => `${minutes(w)}${t.hasMonthly ? ` + ${minutes(m)}` : ""}`;
   return (
-    <span className="pd-cmeta">
-      <span className="pd-cpct">{t.percent}%</span>
-      <span className="pd-ctime" aria-label={`남은 ${formatMinutes(left)}, 주간 ${formatMinutes(t.weekly)}${t.hasMonthly ? `, 월간 ${formatMinutes(t.monthly)}` : ""}`}>
-        <svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="7" r="4" /><path d="M6 7V4.8M4.5 1.2h3" /></svg>
-        {formatMinutes(left)}
-        <span className="pd-csub" aria-hidden="true">
-          <em><i data-k="w" />주 {t.weekly > 0 ? formatMinutes(t.weekly) : "✓"}</em>
-          {t.hasMonthly && <em><i data-k="m" />월 {t.monthly > 0 ? formatMinutes(t.monthly) : "✓"}</em>}
-        </span>
-      </span>
+    <span className="pd-cmeta" aria-label={`남은 주간 ${minutes(t.weekly)}${t.hasMonthly ? `, 월간 ${minutes(t.monthly)}` : ""} / 전체 주간 ${minutes(t.totalWeekly)}${t.hasMonthly ? `, 월간 ${minutes(t.totalMonthly)}` : ""}`}>
+      <b className="pd-cval" aria-hidden="true">{pair(t.weekly, t.monthly)}<span className="pd-inc-all"> / {pair(t.totalWeekly, t.totalMonthly)}</span></b>
     </span>
   );
 }
