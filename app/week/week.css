@@ -378,6 +378,8 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-cell[data-kind="boss"] .pd-info { margin-top: 0; }
 /* neutral selected chip (the period colors belong to the cycle chips) */
 .pd .pd-seg3.pd-neutral button[aria-pressed="true"] { background: var(--line); border-color: var(--dim); color: var(--fg); }
+.pd-levels { flex-wrap: wrap; max-width: 100%; }
+.pd-levels button { white-space: nowrap; padding: 0 8px; }
 
 /* ===== day mode: pick ring, number badge (top-left; the top-right belongs to the check/memo/marks) ===== */
 .pd-pickno { position: absolute; top: 12px; left: 0; min-width: 17px; height: 17px; padding: 0 3px; box-sizing: border-box; border-radius: 9px; display: grid; place-items: center; background: var(--cc, var(--fg)); color: #17181a; font-size: .68rem; font-weight: 800; line-height: 1; box-shadow: 0 0 0 2px var(--card); pointer-events: none; }

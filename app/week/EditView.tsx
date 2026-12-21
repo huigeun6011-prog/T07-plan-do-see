@@ -9,7 +9,7 @@ import { cellLetters, difficultyKey } from "../../lib/ui/boss-cell";
 import { CHARACTER_COLOR_NAMES } from "../../lib/ui/character-color-names";
 import { deleteEntry, editEntry, moveInList, type Baseline, type Draft } from "../../lib/ui/draft";
 import { fillGroupSlots, moveWithinGroup, newCharProblem, entriesOf, entryOrder, liveFields, ownerProblem, ownersOf, type EEntry, type EOwner } from "../../lib/ui/edit-model";
-import { canPickBoss, hasPickableBoss, weeklyBossCount, type PickCtx } from "../../lib/ui/week-draft";
+import { canPickBoss, hasPickableBoss, sameBossRows, swapFields, weeklyBossCount, type PickCtx } from "../../lib/ui/week-draft";
 import { allCharacterColors } from "../../lib/ui/summary-chart";
 import { formatMesoOk } from "../../lib/ui/meso";
 import { EDITOR_GAP, EDITOR_WIDTH, placeEditor, type Place } from "../../lib/ui/editor-place";
@@ -78,9 +78,10 @@ function FloatingEditor(p: EditorProps) {
   return <Editor {...p} place={place} panelRef={panelRef} />;
 }
 
-function Editor({ e, max, price, imageUrl, move, onChange, onToggleDelete, onSwap, onClose, place, panelRef }: {
+function Editor({ e, max, price, imageUrl, move, onChange, onToggleDelete, onSwap, onClose, place, panelRef, levels, onLevel }: {
   e: EEntry; max: number | null; price: number | null; imageUrl: string | null; move: [() => void, () => void, boolean, boolean];
   onChange: (p: Partial<EntryFields>) => void; onToggleDelete: () => void; onSwap: () => void; onClose: () => void;
+  levels: CatalogRow[]; onLevel: (r: CatalogRow) => void; // other difficulties of the same boss (boss entries only)
   place: Placed | null; panelRef: React.RefObject<HTMLDivElement | null>;
 }) {
   const f = e.fields;
@@ -103,6 +104,12 @@ function Editor({ e, max, price, imageUrl, move, onChange, onToggleDelete, onSwa
         )}
         {isBoss ? <span className="pd-bossname" title={f.title}>{f.title}</span> : <input aria-label="이름" placeholder="이름" value={f.title} maxLength={100} onChange={(ev) => onChange({ title: ev.target.value })} aria-invalid={!f.title.trim()} />}
       </div>
+      {isBoss && levels.length > 1 && (
+        <><span className="pd-lbl">난이도</span>
+        <span className="pd-seg3 pd-neutral pd-levels" role="group" aria-label="난이도">
+          {levels.map((r) => <button type="button" key={r.difficulty} aria-pressed={catalogTitle(r) === f.title} onClick={() => onLevel(r)}>{r.difficulty}</button>)}
+        </span></>
+      )}
       {isBoss && <><span className="pd-lbl">파티</span><Stepper label="파티" value={f.partySize} min={1} max={max ?? 99} onChange={(n) => onChange({ partySize: n, ...(price !== null ? { rewardMeso: rewardFor(price, n) } : {}) })} /></>}
       <span className="pd-lbl">시간</span>
       <span className="pd-timerow">
@@ -360,11 +367,7 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed, reader 
     if (!picker) return;
     if (picker.swap) {
       const swapId = picker.swap;
-      setDraft((d) => {
-        const cur = entriesOf(reg, d, picker.owner).find((e) => e.id === swapId);
-        const party = Math.min(cur?.fields.partySize ?? 1, r.maxParty);
-        return editEntry(d, swapId, { title: catalogTitle(r), cycle: r.cycle, partySize: party, rewardMeso: rewardFor(r.price, party) });
-      });
+      setDraft((d) => editEntry(d, swapId, swapFields(entriesOf(reg, d, picker.owner).find((e) => e.id === swapId)?.fields ?? { partySize: 1 }, r)));
     } else addEntry(picker.owner, bossFields(r));
     setPicker(null);
   }
@@ -434,6 +437,7 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed, reader 
     };
     const problem = ownerProblem(entries, catalog);
     const openEntry = entries.find((e) => e.id === open);
+    const openRow = openEntry && bossOf(openEntry);
     return (
       <article className="pd-char pd-charcard" data-hidden={o.hidden ? "1" : undefined} data-new={o.isNew ? "1" : undefined} data-failed={failed[o.id] ? "1" : undefined} data-over={dragOver === o.id ? "1" : undefined} aria-busy={busyOwner === o.id || undefined}
         onDragOver={o.hidden ? undefined : (ev) => { if (ev.dataTransfer.types.includes("Files")) { ev.preventDefault(); setDragOver(o.id); } }}
@@ -472,6 +476,8 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed, reader 
                   move={[() => moveEntry(o.id, openEntry.id, -1), () => moveEntry(o.id, openEntry.id, 1), entries[0]?.id === openEntry.id, entries.at(-1)?.id === openEntry.id]}
                   onChange={(p) => setDraft((d) => editEntry(d, openEntry.id, p))}
                   onToggleDelete={() => { setDraft((d) => deleteEntry(d, openEntry.id, !openEntry.deleted)); if (openEntry.isNew) setOpen(null); }}
+                  levels={openRow ? sameBossRows(catalog, openRow, pickCtx(entries, openEntry.id)) : []}
+                  onLevel={(r) => setDraft((d) => editEntry(d, openEntry.id, swapFields(openEntry.fields, r)))}
                   onSwap={() => setPicker({ owner: o.id, swap: openEntry.id })} onClose={() => setOpen(null)}
                 />
               )}
