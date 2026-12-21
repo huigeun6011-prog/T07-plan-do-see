@@ -19,9 +19,10 @@ export function SortableTile({ id, attrs, className = "pd-wtile", children }: {
   return <div ref={tile.setNodeRef} className={className} style={style} data-dragging={tile.isDragging ? "1" : undefined} {...attrs} {...tile.listeners}>{children}</div>;
 }
 
-export function SortableRow<T extends { id: string }>({ id, live, tile, body, tail, className = "pd-wrow", onMove }: {
+export function SortableRow<T extends { id: string }>({ id, live, tile, body, tail, className = "pd-wrow", liftClass = "pd-wtile", onMove }: {
   id: string; live: T[]; tile: (entry: T) => ReactNode; body: (entry: T) => ReactNode;
-  tail?: ReactNode; className?: string; onMove: (active: string, over: string) => void;
+  tail?: ReactNode; className?: string; liftClass?: string; // the lifted copy must match the in-place tile's class or its CSS (spacing) differs
+  onMove: (active: string, over: string) => void;
 }) {
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: DRAG_DISTANCE } }),
@@ -36,7 +37,7 @@ export function SortableRow<T extends { id: string }>({ id, live, tile, body, ta
         <div className={className}>{live.map(tile)}{tail}</div>
       </SortableContext>
       <DragOverlay dropAnimation={{ duration: DRAG_MS, easing: DRAG_EASE }}>
-        {held ? <div className="pd-wtile pd-lift" aria-hidden="true">{body(held)}</div> : null}
+        {held ? <div className={`${liftClass} pd-lift`} aria-hidden="true">{body(held)}</div> : null}
       </DragOverlay>
     </DndContext>
   );
