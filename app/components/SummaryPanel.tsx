@@ -66,7 +66,7 @@ function Rows({ s, metric, ready, colors }: { s: PeriodSummary; metric: Metric; 
               <span className="pd-trk" title={`남은 ${formatMesoOk(left)} · 완료 ${formatMesoOk(c.earnedMeso)} / 전체 ${formatMesoOk(c.confirmedMeso)}`}>
                 <span className="pd-rbase" style={sty(z(base))}><span className="pd-fill" style={sty(inner(c.earnedMeso, c.confirmedMeso))} /></span>
               </span>
-              <span className="pd-val">{formatMesoOk(left)}</span>
+              <span className="pd-val">{formatMesoOk(left)}{c.confirmedMeso > 0 && <span className="pd-inc-all"> / {formatMesoOk(c.confirmedMeso)}</span>}</span>
             </div>
           );
         }

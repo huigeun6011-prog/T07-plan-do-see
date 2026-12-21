@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { bar, cubeSections, inner, pct, remainingMeso, remainingMinutes, ringOffset, RING_C, ticks } from "../lib/ui/summary-chart";
+import { buildWeekSummary } from "../lib/week-summary";
+import { bar, characterTime, cubeSections, inner, pct, remainingMeso, remainingMinutes, ringOffset, RING_C, ticks } from "../lib/ui/summary-chart";
 
 describe("bars", () => {
   it("scales and keeps a minimum for non-zero values", () => {
@@ -53,4 +54,19 @@ it("allCharacterColors counts every character, also one that has only monthly it
   const m = allCharacterColors([{ id: "a", color: null }, { id: "monthlyOnly", color: "#abcdef" }, { id: "c", color: null }]);
   expect(m.get("monthlyOnly")).toBe("#abcdef");
   expect(m.get("c")).toBe(defaultCharacterColor(2)); // position among ALL characters, not among the weekly ones
+});
+
+describe("card header time", () => {
+  const item = (period: "w" | "m", minutes: number, done: boolean) => ({
+    period, characterId: "c1", characterName: "A", characterColor: null, entry_id: `${period}${minutes}`, meso: 0, cubes: { gold: 0, silver: 0, bronze: 0 },
+    target_count: 1, done_n: done ? 1 : 0, expected_minutes: minutes, is_done: done,
+  });
+  it("splits the remaining time by period and gives the done share", () => {
+    const s = buildWeekSummary([item("w", 30, true), item("w", 30, false), item("m", 20, false)]);
+    expect(characterTime(s, "c1")).toEqual({ weekly: 30, monthly: 20, hasMonthly: true, percent: 38 });
+  });
+  it("0 minutes left reads as fully done; a character with no monthly item has no monthly badge", () => {
+    const s = buildWeekSummary([item("w", 30, true)]);
+    expect(characterTime(s, "c1")).toEqual({ weekly: 0, monthly: 0, hasMonthly: false, percent: 100 });
+  });
 });
