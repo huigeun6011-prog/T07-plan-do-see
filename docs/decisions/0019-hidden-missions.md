@@ -29,3 +29,9 @@ Every read already filters `entry.use_yn = 'Y'`, and `syncRecurringTodos` (ADR 0
 - The schema must be applied before the code is deployed; otherwise `H` is rejected by the old check.
 - A todo that has a not-done run record stays retired on restore, as after an edit-after-delete (the sync never revives such todos).
 - A mission with a recorded done run stays visible for that week, as for a delete.
+
+## Amendment (2026-12-21, owner feedback)
+
+- A hidden mission now also retires a todo that has a done run record (`syncRecurringTodos`: the `retired` clause skips the done-record exception when an `H` row exists). Records are never deleted; restoring runs the new `unhidden` clause, which sets such a todo back to `Y`. A delete keeps the old behavior.
+- The edit tab no longer has a collapsed list. A hidden mission stays in its character's mission row, dimmed, with an eye button that restores it (`listHiddenEntries` still feeds `reg.hidden`).
+- Missions hidden before this change keep their visible todo until the next sync. One-off SQL for the production branch (run only with the owner's OK): `UPDATE todo t SET use_yn = 'N' WHERE t.use_yn = 'Y' AND EXISTS (SELECT 1 FROM entry e WHERE e.root_id = t.entry_id AND e.owner_id = t.owner_id AND e.use_yn = 'H') AND NOT EXISTS (SELECT 1 FROM entry e WHERE e.root_id = t.entry_id AND e.use_yn = 'Y');` Restoring then revives them.

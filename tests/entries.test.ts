@@ -233,6 +233,22 @@ describe("characters and registrations", () => {
     await expect(listHiddenEntries(sql, OWNER_A)).resolves.toEqual([]);
   }, 30_000);
 
+  it("a hidden mission with a done record leaves the todo list; restoring brings it back with the record", async () => {
+    const now = new Date("2026-11-28T00:00:00Z");
+    const character = await createCharacter(sql, OWNER_A, "Owner");
+    const mission = await createEntry(sql, OWNER_A, { ...base, character_id: character.id, title: "Mission" }, now);
+    const [todo] = await listTodos(sql, OWNER_A, {}, now);
+    await completeTodo(sql, OWNER_A, todo.id, now, undefined, "plain");
+    await hideEntry(sql, OWNER_A, mission.root_id, now);
+    expect(await listTodos(sql, OWNER_A, {}, now)).toHaveLength(0);
+    expect(await listRuns(sql, OWNER_A, todo.id)).toHaveLength(1);
+    await restoreEntry(sql, OWNER_A, mission.root_id, now);
+    expect((await listTodos(sql, OWNER_A, {}, now)).map((t) => t.title)).toEqual(["Mission"]);
+    // a delete still keeps a done todo visible
+    await deleteEntry(sql, OWNER_A, mission.root_id, now);
+    expect(await listTodos(sql, OWNER_A, {}, now)).toHaveLength(1);
+  }, 30_000);
+
   it("refuses to restore a hidden mission whose title was taken meanwhile", async () => {
     const character = await createCharacter(sql, OWNER_A, "Owner");
     const mission = await createEntry(sql, OWNER_A, { ...base, character_id: character.id, title: "Mission" });

@@ -230,7 +230,6 @@ function CharacterCardView({ card, color, time, ctx }: { card: Card; color?: str
       {rows.some((r) => r.length) && <div className="pd-right">{rows.map((items, i) => <TileRow key={i} items={items} owner={card.name} ctx={ctx} />)}</div>}
       {missions.length > 0 && (
         <footer className="pd-dock">
-          <span className="pd-dock-lbl">미션</span>
           {missions.map(({ t, monthly }) => <MissionBar key={t.id} todo={t} monthly={monthly} owner={card.name} ctx={ctx} />)}
         </footer>
       )}

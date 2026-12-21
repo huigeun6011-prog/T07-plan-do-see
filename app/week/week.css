@@ -66,7 +66,7 @@
 .pd-charband:has(.pd-rail) { padding-bottom: 10px; overflow: hidden; }
 .pd-rail { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: color-mix(in srgb, var(--gray) 65%, transparent); overflow: hidden; }
 .pd-rail-fill { height: 100%; background: var(--cc, var(--done)); transition: width .4s; }
-.pd-charband[data-zero="1"] .pd-rail-fill { background: var(--done); opacity: .75; }
+.pd-charband[data-zero="1"] .pd-rail-fill { opacity: .75; }
 .pd-cmeta { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
 .pd-cpct { font-size: .75rem; color: var(--dim); }
 .pd-ctime { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: .84rem; font-weight: 800; white-space: nowrap; }
@@ -80,8 +80,7 @@
 @media (max-width: 559px) { .pd-cpct { display: none; } .pd-ctime { padding: 3px 8px; gap: 4px; } .pd-csub { gap: 4px; padding-left: 5px; } }
 
 /* Mission dock: slim bar at the card foot, every mission the same fixed width; the background is the progress gauge. */
-.pd-dock { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; background: var(--tile); border-top: 1px solid var(--line); border-radius: 0 0 calc(var(--r-card) - 2px) calc(var(--r-card) - 2px); }
-.pd-dock-lbl { width: 34px; flex: none; font-size: .74rem; font-weight: 800; color: var(--dim); white-space: nowrap; }
+.pd-dock { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; }
 .pd .pd-mbar { position: relative; isolation: isolate; overflow: hidden; width: 168px; flex: none; height: 32px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); font-size: .8rem; white-space: nowrap; transition: transform .1s, border-color .15s; }
 .pd .pd-mbar:hover { border-color: var(--dim); }
 .pd .pd-mbar:active { transform: scale(.98); }
@@ -521,8 +520,8 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-snaplabel { font-weight: 800; font-size: .8rem; }
 
 .pd-credit { margin: 16px 0 0; color: var(--dim); font-size: .75rem; line-height: 1.5; text-align: center; word-break: keep-all; overflow-wrap: break-word; }
-.pd-hidden { margin: 12px 0 0; padding: 8px 14px; border-radius: var(--r-sm); background: var(--tile); border: 1px dashed var(--line); font-size: .85rem; color: var(--dim); }
-.pd-hidden summary { cursor: pointer; }
-.pd-hidden ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
-.pd-hidden li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.pd-hidden .pd-link2 { background: none; border: 0; padding: 0; cursor: pointer; }
+
+/* Hidden mission: stays in its place on the card, dimmed; the eye restores it. */
+.pd-wtile[data-hid="1"] { position: relative; }
+.pd-wtile[data-hid="1"] > :not(.pd-unhide) { opacity: .4; pointer-events: none; }
+.pd-wtile[data-hid="1"] .pd-unhide { position: absolute; top: 0; right: 0; }

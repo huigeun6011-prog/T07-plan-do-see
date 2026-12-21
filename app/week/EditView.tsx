@@ -9,7 +9,7 @@ import { cellLetters, difficultyKey } from "../../lib/ui/boss-cell";
 import { CHARACTER_COLOR_NAMES } from "../../lib/ui/character-color-names";
 import { deleteEntry, editEntry, moveInList, type Baseline, type Draft } from "../../lib/ui/draft";
 import { fillGroupSlots, moveWithinGroup, newCharProblem, entriesOf, entryOrder, liveFields, ownerProblem, ownersOf, type EEntry, type EOwner } from "../../lib/ui/edit-model";
-import { canPickBoss, hasPickableBoss, sameBossRows, swapFields, weeklyBossCount, type PickCtx } from "../../lib/ui/week-draft";
+import { canPickBoss, entryFields, hasPickableBoss, sameBossRows, swapFields, weeklyBossCount, type PickCtx } from "../../lib/ui/week-draft";
 import { allCharacterColors } from "../../lib/ui/summary-chart";
 import { formatMesoOk } from "../../lib/ui/meso";
 import { EDITOR_GAP, EDITOR_WIDTH, placeEditor, type Place } from "../../lib/ui/editor-place";
@@ -22,7 +22,7 @@ import { CharacterFace, useJobs } from "../components/CharacterFace";
 import { jobInputValue, jobLabel, suggestJobs } from "../../lib/ui/jobs";
 import { Spinner } from "../components/Spinner";
 import { SortableRow, SortableTile } from "./SortableRow";
-import { HiddenMissions, setMissionHidden } from "./HiddenMissions";
+import { setMissionHidden } from "./HiddenMissions";
 
 
 const IMPORT_NOTICE_MS = 5000;
@@ -406,6 +406,10 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed, reader,
   const cellAttrs = (e: EEntry) => ({ "data-deleted": e.deleted ? "1" : undefined, "data-open": open === e.id ? "1" : undefined, "data-eid": e.id });
 
   // A row: live cells are draggable; deleted ones and the + cell stay at the end.
+  function restoreHidden(o: EOwner, rootId: string) {
+    void setMissionHidden(rootId, false).then((m) => { if (m) setImpNote({ owner: o.id, text: m }); onChanged(); });
+  }
+
   function row(o: EOwner, list: EEntry[], kind: "boss" | "mission", add: ReactNode) {
     const live = list.filter((e) => !e.deleted);
     const onMove = (active: string, over: string) => setDraft((d) => {
@@ -414,7 +418,17 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed, reader,
       const next = moveWithinGroup(all, group, active, over);
       return next === all ? d : { ...d, entries: { ...d.entries, order: { ...d.entries.order, [o.id]: next } } };
     });
-    const tail = <>{list.filter((e) => e.deleted).map((e) => <div className="pd-wtile" key={e.id} {...cellAttrs(e)}>{cellBody(e, o.name)}</div>)}{add}</>;
+    // Hidden missions stay in place, dimmed; the eye button restores them (ADR 0019).
+    const hiddenTiles = kind === "mission" ? reg.hidden.filter((h) => String(h.character_id) === o.id).map((h) => {
+      const e: EEntry = { id: h.root_id, ownerId: o.id, isNew: false, deleted: false, edited: false, fields: entryFields({ ...h, version_id: h.id }) };
+      return (
+        <div className="pd-wtile" key={h.root_id} data-hid="1">
+          {cellBody(e, o.name)}
+          <button type="button" className="pd-ib pd-unhide" aria-label="숨김 해제" title="숨김 해제" onClick={() => restoreHidden(o, h.root_id)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.eyeoff} /></svg></button>
+        </div>
+      );
+    }) : [];
+    const tail = <>{list.filter((e) => e.deleted).map((e) => <div className="pd-wtile" key={e.id} {...cellAttrs(e)}>{cellBody(e, o.name)}</div>)}{hiddenTiles}{add}</>;
     return (
       <div className="pd-wrowbox">
         <SortableRow id={`${o.id}-${kind}`} live={live} onMove={onMove} tail={tail} body={(e) => cellBody(e, o.name)}
@@ -497,7 +511,6 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed, reader,
     <>
       {editing && <div className="pd-scrim" onClick={scrimClick} aria-hidden="true" />}
       {owners.map(card)}
-      <HiddenMissions reg={reg} onChanged={onChanged} />
       <form className="pd-newchar" onSubmit={(e) => { e.preventDefault(); addChar(); }}>
         <input aria-label="직업명" placeholder="직업명" maxLength={30} value={newName} aria-invalid={newErr ? true : undefined} onChange={(e) => { setNewName(e.target.value); setNewErr(null); }} />
         <button type="submit" className="pd-primary">캐릭터 추가</button>
