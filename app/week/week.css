@@ -71,7 +71,6 @@
 .pd-cval { font-weight: 800; font-size: clamp(.78rem, 3.4vw, .9rem); }
 .pd-cval .pd-inc-all { font-size: clamp(.66rem, 2.9vw, .75rem); }
 .pd-charband[data-zero="1"] { background: color-mix(in srgb, var(--done) 8%, var(--card)); }
-@media (max-width: 559px) { 
 /* Mission dock: slim bar at the card foot, every mission the same fixed width; the background is the progress gauge. */
 .pd-dock { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; }
 .pd .pd-mbar { position: relative; isolation: isolate; overflow: hidden; width: 168px; flex: none; height: 32px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); font-size: .8rem; white-space: nowrap; transition: transform .1s, border-color .15s; }
