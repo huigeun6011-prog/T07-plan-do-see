@@ -7,11 +7,6 @@ import { wedgePoints, wedgeStates } from "../../lib/ui/pizza";
 export type CellReward = { meso: number; bronze: number; silver: number; gold: number };
 export type CellMark = "new" | "edit" | "del";
 
-const DOPING_ICON_PATH = "/maple/doping-icons";
-const CHAMPION_ICON = "champion_blessing_챔피언의_가호.png";
-const MVP_ICON = "mvp_superpower_MVP_슈퍼파워.png";
-const dopingSrc = (file: string) => `${DOPING_ICON_PATH}/${encodeURIComponent(file)}`;
-
 const CUBES = [["gold", "cube_gold_2711033.png"], ["silver", "cube_silver_2711032.png"], ["bronze", "cube_bronze_add_2730034.png"]] as const;
 
 // Same size as every other cell: the square cut into wedges, the first letter in the center with a halo.
@@ -56,24 +51,23 @@ export function BossCell({ title, label, kind, monthly, done, count, times, minu
   const letter = cellLetters(title);
   const level = kind === "boss" ? dopingLevel(doping) : "쌀먹";
   const crystal = monthly ? "crystal_4001929_monthly.png" : "crystal_4001928_weekly.png";
-  const clock = <svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="7" r="4" /><path d="M6 7V4.8M4.5 1.2h3" /></svg>;
+  // The time line's 12px icon tells the doping level: clock (쌀먹), flask (콜렉터), 4-point star (풀도핑, drawn larger by CSS without moving anything).
+  const clock = level === "콜렉터"
+    ? <svg viewBox="0 0 12 12" data-dp="c" aria-hidden="true"><path d="M4.4 1.4h3.2M5 1.4v2.7L2.3 8.6a1.4 1.4 0 0 0 1.2 2.1h5a1.4 1.4 0 0 0 1.2-2.1L7 4.1V1.4" /><path className="pd-fill" d="M3.2 7.5h5.6l.7 1.3a.8.8 0 0 1-.7 1.2H3.2a.8.8 0 0 1-.7-1.2z" /></svg>
+    : level === "풀도핑"
+      ? <svg viewBox="0 0 12 12" data-dp="f" aria-hidden="true"><path className="pd-fill" d="M5.4 0.7L6.7 4.4 10.4 5.7 6.7 7.0 5.4 10.7 4.1 7.0 0.4 5.7 4.1 4.4z" /><circle className="pd-fill" cx="10.2" cy="2.1" r="1.15" /></svg>
+      : <svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="7" r="4" /><path d="M6 7V4.8M4.5 1.2h3" /></svg>;
   const cell = (
     <button
       type="button" className="pd-cell" data-picked={picked ? "1" : undefined} data-kind={kind} data-done={done} data-day={done ? (locked || earlier ? "earlier" : "today") : undefined} data-monthly={monthly ? "1" : undefined} data-cut={cut ? "1" : undefined} data-mark={mark}
       aria-pressed={pressed} aria-expanded={expanded} aria-disabled={locked || undefined} aria-label={label} title={label} disabled={busy} onClick={locked ? undefined : onClick}
     >
       <span className="pd-tm" aria-hidden="true">
-        {!clearTime && minutes ? <>{clock}{minutes}분</> : null}
+        {!clearTime && (minutes ? <>{clock}{minutes}분</> : level !== "쌀먹" ? clock : null)}
       </span>
       <span className="pd-ico" data-n={letter.length > 1 ? 2 : 1} data-d={kind === "boss" ? difficultyKey(title) ?? undefined : undefined} data-p={kind === "mission" ? (monthly ? "m" : "w") : undefined}>
         {pizza ? <Pizza letter={letter} {...pizza} /> : imageUrl ? <img src={imageUrl} alt="" width={50} height={50} /> : <span aria-hidden="true">{letter}</span>}
       </span>
-      {level !== "쌀먹" && (
-        <span className="pd-dope" data-two={level === "풀도핑" ? "1" : undefined} aria-hidden="true">
-          <img src={dopingSrc(CHAMPION_ICON)} alt="" width={18} height={18} />
-          {level === "풀도핑" && <img src={dopingSrc(MVP_ICON)} alt="" width={18} height={18} />}
-        </span>
-      )}
       {pickNo !== undefined && <span className="pd-pickno" data-done={planDone || undefined} aria-hidden="true">{pickNo}</span>}
       {party !== undefined && party >= 2 && <span className="pd-party" aria-hidden="true"><svg viewBox="0 0 16 16"><circle cx="8" cy="5" r="3" /><path d="M2 14c0-3.3 2.7-5 6-5s6 1.7 6 5z" /></svg>{party}</span>}
       {done && <span className="pd-chk" aria-hidden="true">✓</span>}
@@ -99,7 +93,7 @@ export function BossCell({ title, label, kind, monthly, done, count, times, minu
         data-revealed={showClearTime || undefined}
         aria-label={showClearTime ? `${title}, ${clearTime}, 예상 시간 보기` : `${title}, 실제 소요 시간 보기`}
         onClick={() => setShowClearTime(!showClearTime)}>
-        <span className="pd-clearplan">{minutes ? <>{clock}{minutes}분</> : null}</span>
+        <span className="pd-clearplan">{minutes ? <>{clock}{minutes}분</> : level !== "쌀먹" ? clock : null}</span>
         <span className="pd-clearactual">{clearTime}</span>
       </button>}
       {cell}
