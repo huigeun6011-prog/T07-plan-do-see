@@ -1,7 +1,7 @@
 /* Scoped to .pd and html[data-theme]; the root app/styles.css stays untouched. */
 body { margin: 0; }
 /* The theme lives on .pd, so paint the canvas behind it too (overscroll, address-bar collapse, short pages): same values as --bg. */
-html { background: #f4f3f9; color-scheme: light; overscroll-behavior-y: none; }
+html { background: #f4f3f9; color-scheme: light; }
 html:has(.pd[data-theme="dark"]) { background: #2c2b33; color-scheme: dark; }
 /* 13 boss slots (13*72px + 12*10px = 1056px) + character card border (4px) + .pd-right margin (32px) = 1092px */
 .pd[data-wide="true"] { --pd-max: 1092px; }
