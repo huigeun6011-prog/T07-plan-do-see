@@ -414,6 +414,8 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-hsegpin { position: sticky; left: 4px; z-index: 2; display: inline-flex; align-items: center; gap: 8px; min-width: 0; background: inherit; border-radius: var(--r-sm); }
 .pd-hrow { display: flex; align-items: flex-start; gap: 10px; padding: 0 12px 10px; }
 .pd-segmin { font-size: .8rem; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* the minutes sit at the section's right end and stay at the strip's right edge (16px margin) while the section is in view */
+.pd-hseghead > .pd-segmin { position: sticky; right: 16px; margin-left: auto; }
 .pd-segname { font-weight: 800; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9em; }
 .pd-hruns { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 10px; }
 .pd-hrun { flex: none; display: grid; justify-items: start; align-content: start; gap: 6px; }
