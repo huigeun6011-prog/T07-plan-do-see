@@ -508,7 +508,8 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 
 /* the plan number: one neutral dark circle with a white digit and a white ring (readable on any art; the party badge is the blue one at the bottom-right) */
 .pd { --planno-bg: #17181a; --planno-fg: #fff; }
-.pd .pd-pickno { background: var(--planno-bg); color: var(--planno-fg); box-shadow: 0 0 0 1.5px #fff, 0 1px 3px rgba(0, 0, 0, .35); }
+.pd .pd-pickno { background: var(--planno-bg); color: var(--planno-fg); box-shadow: 0 0 0 1.5px #fff, 0 0 3px rgba(0, 0, 0, .35); }
+.pd .pd-pickno[data-wide] { width: 20px; padding: 0 .7px 0 0; } /* digit "1" leads with a wide left bearing: nudge ink ~0.35px left, integer width */
 .pd-wtile:has(.pd-pinbox) { position: relative; }
 .pd-wtile > .pd-pinbox { position: absolute; top: 9px; right: -3px; }
 .pd-pinbox .pd-pin { width: 22px; height: 22px; border-radius: 50%; background: var(--card); box-shadow: 0 0 0 2px var(--card); }

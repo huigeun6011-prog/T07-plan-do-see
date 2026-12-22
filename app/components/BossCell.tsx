@@ -68,7 +68,7 @@ export function BossCell({ title, label, kind, monthly, done, count, times, minu
       <span className="pd-ico" data-n={letter.length > 1 ? 2 : 1} data-d={kind === "boss" ? difficultyKey(title) ?? undefined : undefined} data-p={kind === "mission" ? (monthly ? "m" : "w") : undefined}>
         {pizza ? <Pizza letter={letter} {...pizza} /> : imageUrl ? <img src={imageUrl} alt="" width={50} height={50} /> : <span aria-hidden="true">{letter}</span>}
       </span>
-      {pickNo !== undefined && <span className="pd-pickno" data-done={planDone || undefined} aria-hidden="true">{pickNo}</span>}
+      {pickNo !== undefined && <span className="pd-pickno" data-done={planDone || undefined} data-wide={pickNo >= 10 || undefined} aria-hidden="true">{pickNo}</span>}
       {party !== undefined && party >= 2 && <span className="pd-party" aria-hidden="true"><svg viewBox="0 0 16 16"><circle cx="8" cy="5" r="3" /><path d="M2 14c0-3.3 2.7-5 6-5s6 1.7 6 5z" /></svg>{party}</span>}
       {done && <span className="pd-chk" aria-hidden="true">✓</span>}
       {mark && <span className="pd-mark2" data-m={mark} aria-hidden="true">{mark === "new" ? "+" : mark === "del" ? "×" : "•"}</span>}

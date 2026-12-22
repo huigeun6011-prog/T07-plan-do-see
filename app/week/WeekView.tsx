@@ -159,7 +159,7 @@ ${memo}` : label} aria-disabled={locked || undefined}
       <span className="pd-mfill pd-mfill-locked" style={{ width: `${(Math.min(floor, target) / target) * 100}%` }} />
       {counter && <span className="pd-mticks" aria-hidden="true">{Array.from({ length: target }, (_, i) => <i key={i} />)}</span>}
       <span className="pd-mleft">
-        {pickNo !== undefined ? <span className="pd-pickno pd-mno" data-done={planDone || undefined} aria-hidden="true">{pickNo}</span> : <i className="pd-mdot" />}
+        {pickNo !== undefined ? <span className="pd-pickno pd-mno" data-done={planDone || undefined} data-wide={pickNo >= 10 || undefined} aria-hidden="true">{pickNo}</span> : <i className="pd-mdot" />}
         <span className="pd-mname">{todo.title}</span>
         {memo && !done && <span className="pd-mmemo" aria-hidden="true">!</span>}
       </span>
